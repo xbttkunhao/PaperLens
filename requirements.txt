@@ -1,0 +1,31 @@
+# ============================================================
+# AI Paper Reading Assistant - 依赖清单
+# 安装：pip install -r requirements.txt
+# ============================================================
+
+# --- Web 框架 ---
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+
+# --- 配置 ---
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+
+# --- 前端 ---
+streamlit>=1.36.0
+requests>=2.32.0
+
+# --- PDF 解析 ---
+pymupdf>=1.24.0
+# marker>=1.2.0          # 依赖 PyTorch（~2GB），Phase 2 时再安装
+# marker 建议单独安装：pip install marker-pdf
+
+# --- LLM SDK ---
+openai>=1.35.0           # DeepSeek API（OpenAI 兼容）
+anthropic>=0.30.0        # Claude API
+
+# --- 测试 ---
+pytest>=8.2.0
+pytest-asyncio>=0.23.0
+httpx>=0.27.0
