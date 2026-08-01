@@ -4,13 +4,40 @@ import json
 
 import streamlit as st
 
-from engine.utils.text_utils import sanitize_llm_text, sanitize_mermaid
+from engine.utils.text_utils import ensure_latex_math, sanitize_llm_text, sanitize_mermaid
 from frontend.utils import session
 
 
 def _md(text: str) -> str:
-    """清洗 LLM 叙述文本后经 markdown 渲染（保护 $...$ 数学、防裸 ~ 删除线）。"""
-    return sanitize_llm_text(text)
+    """清洗 LLM 叙述文本后经 markdown 渲染。
+
+    处理链：裸数学片段自动包裹 $...$（ensure_latex_math）→ 保护 $...$、
+    转义裸 ~ 防删除线（sanitize_llm_text）。
+    """
+    return sanitize_llm_text(ensure_latex_math(text))
+
+
+def _render_evidence(evidence: list, label: str) -> None:
+    """渲染原文引用：expander 展开原文句子 + 页码标注（对照原文验证用）。
+
+    evidence 结构：[{"claim": "论断", "quote": "原文句子", "section": "章节", "page": 页码}]
+    """
+    if not evidence:
+        return
+    with st.expander(f"📖 {label}（{len(evidence)} 条）"):
+        for ref in evidence:
+            claim = ref.get("claim", "")
+            if claim:
+                st.markdown(f"**{_md(claim)}**")
+            quote = ref.get("quote", "")
+            if quote:
+                st.markdown(f"> {_md(quote)}")
+            page = ref.get("page") or 0
+            loc = f"第 {page} 页" if page else "未定位"
+            section = ref.get("section", "")
+            hint = f"{section} · " if section else ""
+            st.caption(f"原文位置：{hint}{loc}")
+            st.divider()
 
 
 def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
@@ -20,12 +47,12 @@ def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
 
     if result.get("summary"):
         lines.append("## 摘要\n")
-        lines.append(sanitize_llm_text(result["summary"]) + "\n")
+        lines.append(_md(result["summary"]) + "\n")
 
     if result.get("core_contributions"):
         lines.append("## 核心贡献\n")
         for c in result["core_contributions"]:
-            lines.append(f"- {sanitize_llm_text(c)}")
+            lines.append(f"- {_md(c)}")
         lines.append("")
 
     if result.get("method_flowchart"):
@@ -40,7 +67,7 @@ def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
             latex = f.get("latex", "")
             explanation = f.get("explanation", "")
             lines.append(f"### 公式：`{latex}`")
-            lines.append(f"{sanitize_llm_text(explanation)}")
+            lines.append(f"{_md(explanation)}")
             variables = f.get("variables") or {}
             if variables:
                 lines.append("变量说明：")
@@ -52,16 +79,16 @@ def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
     if exp.get("setup") or exp.get("results") or exp.get("conclusion"):
         lines.append("## 实验结果\n")
         if exp.get("setup"):
-            lines.append(f"**实验设置**：{sanitize_llm_text(exp['setup'])}\n")
+            lines.append(f"**实验设置**：{_md(exp['setup'])}\n")
         if exp.get("results"):
-            lines.append(f"**主要结果**：{sanitize_llm_text(exp['results'])}\n")
+            lines.append(f"**主要结果**：{_md(exp['results'])}\n")
         if exp.get("conclusion"):
-            lines.append(f"**结论**：{sanitize_llm_text(exp['conclusion'])}\n")
+            lines.append(f"**结论**：{_md(exp['conclusion'])}\n")
 
     if result.get("reviewer_questions"):
         lines.append("## 审稿问题\n")
         for i, q in enumerate(result["reviewer_questions"], 1):
-            lines.append(f"{i}. {sanitize_llm_text(q)}")
+            lines.append(f"{i}. {_md(q)}")
         lines.append("")
 
     return "\n".join(lines)
@@ -104,12 +131,14 @@ def render(result: dict, paper: dict | None = None) -> None:
         if result.get("summary"):
             st.markdown("### 摘要")
             st.markdown(_md(result["summary"]))
+            _render_evidence(result.get("summary_evidence") or [], "摘要原文出处")
         else:
             st.caption("未生成摘要")
         if result.get("core_contributions"):
             st.markdown("### 核心贡献")
             for c in result["core_contributions"]:
                 st.markdown(f"- {_md(c)}")
+            _render_evidence(result.get("contributions_evidence") or [], "核心贡献原文出处")
 
     # Tab 2: 方法论
     with tabs[1]:
@@ -150,7 +179,10 @@ def render(result: dict, paper: dict | None = None) -> None:
             st.markdown("### 结论")
             st.markdown(_md(exp["conclusion"]))
         if not any(exp.get(k) for k in ("setup", "results", "conclusion")):
-            st.caption("未生成实验总结")
+            st.info(
+                "实验总结未生成。可能原因：LLM 返回了空内容，或论文的实验呈现方式与提示词不匹配。"
+                "可查看「原始数据」Tab 中的 raw_responses 排查。"
+            )
 
     # Tab 4: 审稿
     with tabs[3]:

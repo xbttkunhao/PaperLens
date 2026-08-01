@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import logging
 import re
@@ -41,6 +42,8 @@ def parse_json_response(text: str) -> dict | None:
     - 额外说明文字、markdown code fence：由 extract_json_from_response 处理
     - JSON 尾随逗号（数组/对象末尾多余逗号）：清理后重试
     - Python 风格布尔/None（True/False/None）：转为 JSON 小写形式后重试
+    - JSON 字符串内未转义的 LaTeX 反斜杠（如 \\Delta → \\\\Delta）：修复后重试
+    - Python 风格单引号 dict（ast.literal_eval 兜底）
 
     Args:
         text: LLM 返回的原始文本。
@@ -66,17 +69,30 @@ def parse_json_response(text: str) -> dict | None:
         """
         return s.replace("True", "true").replace("False", "false").replace("None", "null")
 
+    def _fix_invalid_escapes(s: str) -> str:
+        """修复 JSON 字符串中未转义的 LaTeX 反斜杠（如 \\Delta）。
+
+        JSON 中 \\X（X 不是合法转义字符）是非法的；LLM 输出含 \\Delta 等 LaTeX
+        时经常不转义，导致 json.loads 报 "Invalid \\escape"。此处把非法反斜杠
+        转义为字面量双反斜杠（\\D → \\\\D），合法且保留原意。
+        """
+        return re.sub(r'\\(?!["\\/bfnrtu])', r"\\\\", s)
+
     # 候选字符串管线（可累积组合）：
     #   1. 原始文本（覆盖绝大多数正常响应）
     #   2. 清理尾随逗号（LLM 常在数组/对象末尾多打一个逗号）
     #   3. 转换 Python 布尔/None
-    #   4. 清理尾随逗号 + 转换布尔（两类问题同时存在）
+    #   4. 修复未转义 LaTeX 反斜杠（实验类论文常见：\\Delta、\\omega 等）
+    #   5. 各类组合
     strip_comma = re.sub(r",(\s*[}\]])", r"\1", json_str)
+    fix_escapes = _fix_invalid_escapes(json_str)
     candidates = [
         json_str,
         strip_comma,
         _py_to_json(json_str),
         _py_to_json(strip_comma),
+        fix_escapes,
+        _py_to_json(fix_escapes),
     ]
 
     for candidate in candidates:
@@ -86,7 +102,13 @@ def parse_json_response(text: str) -> dict | None:
             continue
         if isinstance(parsed, dict):
             return parsed
-    return None
+
+    # 最终兜底：Python 风格单引号 dict（ast.literal_eval 仅解析字面量，安全）
+    try:
+        parsed = ast.literal_eval(json_str)
+    except (ValueError, SyntaxError, TypeError, MemoryError):
+        return None
+    return _to_dict_or_none(parsed)
 
 
 def truncate_text(text: str, max_chars: int = 12000) -> str:
@@ -130,6 +152,53 @@ def sanitize_mermaid(text: str) -> str:
         return m.group(0)
 
     return re.sub(r"\[([^\]]*)\]", _fix, text)
+
+
+# 数学信号：LaTeX 命令（\Delta 等）或希腊字母（Δ ω 等）
+_MATH_SIGNAL_RE = re.compile(r"\\[a-zA-Z]+|[α-ωΑ-Ω]")
+# 数学 token 内部禁止出现的字符：空白、sanitize 占位符（\x00）、中文字符、
+# 常见标点。中文字符和标点都作为 token 边界，避免把整句中文误包进数学
+# （如"由涨落耗散定理从RIXS谱提取χ"只包裹 χ 本身）。
+_MATH_TOKEN_CHAR = r"[^\s\x00一-鿿，。；：、（）()【】「」『』\"'.,;:!?]"
+# 含数学信号的连续片段（前后均以空白/标点/占位符为界）
+_MATH_TOKEN_RE = re.compile(
+    rf"{_MATH_TOKEN_CHAR}*\\[a-zA-Z]+{_MATH_TOKEN_CHAR}*|"
+    rf"{_MATH_TOKEN_CHAR}*[α-ωΑ-Ω]{_MATH_TOKEN_CHAR}*"
+)
+
+
+def ensure_latex_math(text: str) -> str:
+    """将未用 $...$ 包裹的裸数学片段自动包裹为 $...$（供 KaTeX 渲染）。
+
+    背景：LLM 输出实验结果等段落时，即使提示词要求 $...$，仍可能输出裸数学
+    （如 `2Δ0~130 meV`、`\\Delta_0`），KaTeX 无法渲染。本函数兜底修正。
+
+    保守策略（避免误伤普通文本）：
+    - 仅包裹含 LaTeX 命令（\\xxx）或希腊字母（Δ ω α…）的连续非空白片段
+    - 已用 $...$ / $$...$$ 包裹的内容原样保留，不做二次包裹
+
+    Args:
+        text: LLM 原始文本。
+
+    Returns:
+        数学片段被 $...$ 包裹的文本。
+    """
+    if not text:
+        return ""
+    # 1. 保护已包裹的数学片段（防止二次包裹）
+    protected: list[str] = []
+
+    def _keep(m: re.Match) -> str:
+        protected.append(m.group(0))
+        return f"\x00M{len(protected) - 1}\x00"
+
+    tmp = re.sub(r"\$\$.*?\$\$|\$[^$\n]+\$", _keep, text, flags=re.DOTALL)
+    # 2. 包裹裸数学片段
+    tmp = _MATH_TOKEN_RE.sub(lambda m: f"${m.group(0)}$", tmp)
+    # 3. 还原受保护的数学
+    for i, piece in enumerate(protected):
+        tmp = tmp.replace(f"\x00M{i}\x00", piece)
+    return tmp
 
 
 def sanitize_llm_text(text: str) -> str:

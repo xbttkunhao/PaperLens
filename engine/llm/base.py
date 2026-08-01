@@ -42,14 +42,19 @@ class BaseLLMProvider(ABC):
 
 
 def create_provider(name: str, api_key: str, model: str | None = None) -> BaseLLMProvider:
-    """按名称创建 Provider 实例。
+    """按名称创建 Provider 实例（注册表驱动）。
 
-    支持 'deepseek' 与 'claude'，名称大小写不敏感；未知名称抛 ValueError。
+    支持 engine.llm.provider_config.PROVIDERS 中注册的所有 Provider，
+    名称大小写不敏感；未知名称抛 ValueError。
     使用 lazy import 将具体 Provider 模块的导入放在函数内部，
-    避免模块加载阶段的循环依赖（deepseek/claude 反向导入本模块的基类）。
+    避免模块加载阶段的循环依赖（openai_compatible/claude 反向导入本模块的基类）。
+
+    - sdk="openai"：通用 OpenAICompatibleProvider（DeepSeek/OpenAI/Kimi/
+      智谱/通义/Groq/Ollama 等全部 OpenAI 兼容服务）
+    - sdk="anthropic"：ClaudeProvider（Anthropic SDK，独立实现）
 
     Args:
-        name: Provider 名称（'deepseek' | 'claude'）。
+        name: Provider 名称（见 PROVIDERS 注册表）。
         api_key: 用户自带的 API Key。
         model: 可选的模型名；缺省时使用各 Provider 的默认模型。
 
@@ -59,19 +64,22 @@ def create_provider(name: str, api_key: str, model: str | None = None) -> BaseLL
     Raises:
         ValueError: 当 name 不是受支持的 Provider 名称时。
     """
-    normalized = (name or "").strip().lower()
+    from engine.llm.provider_config import get_provider
 
-    if normalized == "deepseek":
-        # 函数内导入，避免循环依赖
-        from engine.llm.deepseek import DeepSeekProvider
+    cfg = get_provider(name)  # 未知名称抛 ValueError
 
-        return DeepSeekProvider(api_key, model)
-
-    if normalized == "claude":
+    if cfg.sdk == "anthropic":
         from engine.llm.claude import ClaudeProvider
 
-        return ClaudeProvider(api_key, model)
+        return ClaudeProvider(api_key, model or cfg.default_model)
 
-    raise ValueError(
-        f"未知的 Provider 名称：{name!r}，可选值：'deepseek'、'claude'"
+    # OpenAI 兼容 SDK（默认分支，覆盖 deepseek/openai/kimi/zhipu/qwen/groq/ollama）
+    from engine.llm.openai_compatible import OpenAICompatibleProvider
+
+    return OpenAICompatibleProvider(
+        api_key=api_key,
+        model=model or cfg.default_model,
+        base_url=cfg.base_url,
+        max_context_tokens=cfg.max_context_tokens,
+        require_api_key=cfg.require_api_key,
     )

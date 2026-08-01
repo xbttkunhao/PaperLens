@@ -50,16 +50,28 @@ class ExperimentalResultsResponse(BaseModel):
     conclusion: str = ""
 
 
+class SourceRefResponse(BaseModel):
+    """原文引用：论断 + 原文原句 + 章节 + 页码。"""
+
+    claim: str = ""
+    quote: str = ""
+    section: str = ""
+    page: int = 0
+
+
 class AnalysisResultResponse(BaseModel):
     """论文分析结果（与 engine AnalysisResult.to_dict() 结构一致）。"""
 
     paper_id: str
     summary: str = ""
+    summary_evidence: list[SourceRefResponse] = Field(default_factory=list)
     core_contributions: list[str] = Field(default_factory=list)
+    contributions_evidence: list[SourceRefResponse] = Field(default_factory=list)
     method_flowchart: str = ""
     formula_explanations: list[FormulaExplanationResponse] = Field(default_factory=list)
     experimental_results: ExperimentalResultsResponse = Field(default_factory=ExperimentalResultsResponse)
     reviewer_questions: list[str] = Field(default_factory=list)
+    raw_responses: dict = Field(default_factory=dict)
 
 
 class ErrorResponse(BaseModel):

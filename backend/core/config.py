@@ -22,12 +22,12 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # LLM API Keys（用户自带，可为空，通过前端传入）
+    # LLM API Keys（用户自带，实际以请求体传入为准；此处仅保留环境变量声明）
     deepseek_api_key: str = ""
     anthropic_api_key: str = ""
 
-    # 默认模型
-    default_model: str = "deepseek"  # "deepseek" | "claude"
+    # 默认 Provider（见 engine.llm.provider_config.PROVIDERS）
+    default_model: str = "deepseek"
 
     # 路径配置
     project_root: Path = PROJECT_ROOT

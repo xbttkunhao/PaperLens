@@ -15,12 +15,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
 
 from engine.pdf_parser.extractor import ParsedDocument
 from engine.llm.base import BaseLLMProvider
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # 跨模块导入（其他 agent 并行开发，可能暂时不存在或抛错，统一容错降级）
@@ -86,12 +89,35 @@ class ExperimentalResults:
 
 
 @dataclass
+class SourceRef:
+    """原文引用：论断 + 原文原句 + 章节 + 页码。
+
+    page 由后处理（_fill_pages）在正文中匹配 quote 后填充（0 = 未定位）。
+    """
+
+    claim: str = ""
+    quote: str = ""
+    section: str = ""
+    page: int = 0
+
+    def to_dict(self) -> dict:
+        return {
+            "claim": self.claim,
+            "quote": self.quote,
+            "section": self.section,
+            "page": self.page,
+        }
+
+
+@dataclass
 class AnalysisResult:
     """论文分析结果。"""
 
     paper_id: str
     summary: str = ""
+    summary_evidence: list[SourceRef] = field(default_factory=list)  # 摘要原文引用
     core_contributions: list[str] = field(default_factory=list)
+    contributions_evidence: list[SourceRef] = field(default_factory=list)  # 贡献原文引用
     method_flowchart: str = ""  # Mermaid 语法
     formula_explanations: list[FormulaExplanation] = field(default_factory=list)
     experimental_results: ExperimentalResults = field(default_factory=ExperimentalResults)
@@ -103,7 +129,9 @@ class AnalysisResult:
         return {
             "paper_id": self.paper_id,
             "summary": self.summary,
+            "summary_evidence": [r.to_dict() for r in self.summary_evidence],
             "core_contributions": self.core_contributions,
+            "contributions_evidence": [r.to_dict() for r in self.contributions_evidence],
             "method_flowchart": self.method_flowchart,
             "formula_explanations": [
                 {"latex": f.latex, "explanation": f.explanation, "variables": f.variables}
@@ -115,6 +143,7 @@ class AnalysisResult:
                 "conclusion": self.experimental_results.conclusion,
             },
             "reviewer_questions": self.reviewer_questions,
+            "raw_responses": self.raw_responses,  # 调试用（含 LLM 原始返回与错误）
         }
 
 
@@ -269,14 +298,15 @@ def _truncate_paper(
     if chunks:
         parts: list[str] = []
         total = 0
-        for c in chunks:
+        for i, c in enumerate(chunks, 1):
             text = (getattr(c, "text", None) or "").strip()
             if not text:
                 continue
             tok = getattr(c, "token_count", 0) or provider.count_tokens(text)
             if parts and total + tok > budget:
                 break
-            parts.append(text)
+            # 段落标记：供 LLM 引用定位（[§N] = 第 N 个文本段）
+            parts.append(f"[§{i}] {text}")
             total += tok
         if parts:
             return "\n\n".join(parts)
@@ -339,6 +369,116 @@ def _as_str_list(value: Any) -> list[str]:
     return [str(v).strip() for v in value if str(v).strip()]
 
 
+def _parse_evidence(value: Any) -> list[SourceRef]:
+    """解析摘要 evidence 列表为 SourceRef（页码稍后由 _fill_pages 填充）。
+
+    兼容 {"claim": "...", "quote": "..."} 结构；quote 为空的条目丢弃。
+    """
+    if not isinstance(value, list):
+        return []
+    refs: list[SourceRef] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        quote = _as_str(item.get("quote"))
+        if not quote:
+            continue
+        refs.append(
+            SourceRef(
+                claim=_as_str(item.get("claim")),
+                quote=quote,
+                section=_as_str(item.get("section")),
+            )
+        )
+    return refs
+
+
+def _parse_contributions(value: Any) -> tuple[list[str], list[SourceRef]]:
+    """解析贡献列表，兼容两种 LLM 输出格式。
+
+    - 新格式（含原文引用）：[{"contribution": "...", "quote": "..."}]
+    - 旧格式（纯文本列表）：["贡献1", "贡献2", ...]
+    返回 (贡献文本列表, 原文引用列表)。
+    """
+    if not isinstance(value, list):
+        return [], []
+    texts: list[str] = []
+    refs: list[SourceRef] = []
+    for item in value:
+        if isinstance(item, dict):
+            text = _as_str(item.get("contribution") or item.get("text"))
+            if not text:
+                continue
+            texts.append(text)
+            quote = _as_str(item.get("quote"))
+            if quote:
+                refs.append(
+                    SourceRef(
+                        claim=text,
+                        quote=quote,
+                        section=_as_str(item.get("section")),
+                    )
+                )
+        else:
+            text = _as_str(item)
+            if text:
+                texts.append(text)
+    return texts, refs
+
+
+# ---------------------------------------------------------------------------
+# 原文引用定位（后处理）
+# ---------------------------------------------------------------------------
+# [§N] 段落标记：LLM 引用时以 "[§N] 原文" 或 "§N: 原文" 形式携带段落编号
+_SECTION_MARK_RE = re.compile(r"^\s*[\[〔(]?\s*[§]\s*(\d+)\s*[\]〕)]?[:：]?\s*")
+
+
+def _match_page(norm_full: str, quote: str, pages: int) -> int:
+    """在正文中匹配引用句子，按字符偏移估算页码（0 = 未找到）。
+
+    norm_full 为空白归一化后的正文；pages 为论文总页数。
+    页码为近似值（按字符比例均分估算），符合"大致位置"需求。
+    """
+    norm_q = re.sub(r"\s+", " ", quote or "").strip(" \t\"'「」『』“”‘’.,;:。，；：")
+    if not norm_q or not norm_full or pages <= 0:
+        return 0
+    idx = norm_full.find(norm_q)
+    if idx < 0:
+        # LLM 可能轻微改写引用：取前 60 字符再匹配一次
+        head = norm_q[:60]
+        idx = norm_full.find(head) if head else -1
+    if idx < 0:
+        return 0
+    return min(pages, idx * pages // len(norm_full) + 1)
+
+
+def _fill_pages(parsed_doc: ParsedDocument, refs: list[SourceRef]) -> None:
+    """为原文引用列表填充页码。
+
+    定位优先级：
+    1. quote 携带 [§N] 段落标记 → 直接取第 N 个 chunk 的 page_start
+    2. 在 full_text 中模糊匹配 quote → 按字符偏移估算页码
+    """
+    if not refs:
+        return
+    chunks = getattr(parsed_doc, "chunks", None) or []
+    full_text = getattr(parsed_doc, "full_text", "") or ""
+    metadata = getattr(parsed_doc, "metadata", None) or {}
+    pages = int(metadata.get("pages") or 0)
+    norm_full = re.sub(r"\s+", " ", full_text) if full_text else ""
+    for ref in refs:
+        quote = ref.quote or ""
+        m = _SECTION_MARK_RE.match(quote)
+        section_no = int(m.group(1)) if m else 0
+        if m:
+            ref.quote = quote[m.end():].strip()
+        if section_no and 1 <= section_no <= len(chunks):
+            chunk = chunks[section_no - 1]
+            ref.page = int(getattr(chunk, "page_start", 0) or 0)
+            continue
+        ref.page = _match_page(norm_full, quote, pages)
+
+
 def _parse_formulas(data: dict) -> list[FormulaExplanation]:
     """从解析结果中提取公式解释列表。"""
     items = data.get("formulas", [])
@@ -390,7 +530,8 @@ async def _analyze_summary(
     raw, data = await _call_and_parse(provider, prompt, _system_prompt())
     # 兼容摘要可能出现在 "summary" 或 "abstract" 字段
     summary = _as_str(data.get("summary") or data.get("abstract"))
-    return _TaskOutput(value=summary, raw=raw)
+    evidence = _parse_evidence(data.get("evidence"))
+    return _TaskOutput(value=(summary, evidence), raw=raw)
 
 
 async def _analyze_contributions(
@@ -407,8 +548,8 @@ async def _analyze_contributions(
         formulas_list=formulas_list,
     )
     raw, data = await _call_and_parse(provider, prompt, _system_prompt())
-    contributions = _as_str_list(data.get("contributions"))
-    return _TaskOutput(value=contributions, raw=raw)
+    contributions, evidence = _parse_contributions(data.get("contributions"))
+    return _TaskOutput(value=(contributions, evidence), raw=raw)
 
 
 async def _analyze_method(
@@ -473,6 +614,9 @@ async def _analyze_experiments(
         results=_as_str(data.get("results")),
         conclusion=_as_str(data.get("conclusion")),
     )
+    # 空结果告警：便于排查"实验 Tab 空白"问题（如 LLM 返回全空或领域不匹配）
+    if not any([exp.setup, exp.results, exp.conclusion]):
+        logger.warning("实验结果响应所有字段为空，LLM 原始返回: %.500s", raw)
     return _TaskOutput(value=exp, raw=raw)
 
 
@@ -530,11 +674,20 @@ def _default_value(key: str) -> Any:
 
 
 def _apply_result(result: AnalysisResult, key: str, value: Any) -> None:
-    """把某任务的解析结果写入 AnalysisResult 对应字段。"""
+    """把某任务的解析结果写入 AnalysisResult 对应字段。
+
+    summary / contributions 任务返回 (文本, evidence) 二元组，拆开后分别写入。
+    """
     if key == "summary":
-        result.summary = value
+        if isinstance(value, tuple) and len(value) == 2:
+            result.summary, result.summary_evidence = value
+        else:
+            result.summary = value
     elif key == "contributions":
-        result.core_contributions = value
+        if isinstance(value, tuple) and len(value) == 2:
+            result.core_contributions, result.contributions_evidence = value
+        else:
+            result.core_contributions = value
     elif key == "method":
         result.method_flowchart = value
     elif key == "formulas":
@@ -610,10 +763,16 @@ async def analyze_paper(
             await _notify_progress(progress_callback, key, completed[0] / n, f"完成分析：{label}")
         except Exception as e:  # noqa: BLE001 - 单任务失败不阻塞整体
             err = f"{type(e).__name__}: {e}"
+            logger.error("分析任务失败: task=%s paper=%s error=%s", key, result.paper_id, err)
             result.raw_responses[f"{key}_error"] = err
             _apply_result(result, key, _default_value(key))
             completed[0] += 1
             await _notify_progress(progress_callback, key, completed[0] / n, f"分析失败：{label}（{err}）")
 
     await asyncio.gather(*(_run(k, i, c) for k, i, c in runners))
+
+    # 原文引用后处理：为摘要/贡献的 evidence 填充页码与段落位置
+    _fill_pages(parsed_doc, result.summary_evidence)
+    _fill_pages(parsed_doc, result.contributions_evidence)
+
     return result

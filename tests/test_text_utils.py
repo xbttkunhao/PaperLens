@@ -1,8 +1,13 @@
-"""文本工具测试：parse_json_response 三级容错 + Mermaid 清洗。"""
+"""文本工具测试：parse_json_response 三级容错 + Mermaid 清洗 + 数学包裹。"""
 
 import pytest
 
-from engine.utils.text_utils import parse_json_response, sanitize_llm_text, sanitize_mermaid
+from engine.utils.text_utils import (
+    ensure_latex_math,
+    parse_json_response,
+    sanitize_llm_text,
+    sanitize_mermaid,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -165,3 +170,65 @@ def test_sanitize_display_block_math():
     src = "公式：$$E = mc^2$$ 结论"
     out = sanitize_llm_text(src)
     assert "$$E = mc^2$$" in out
+
+
+# ---------------------------------------------------------------------------
+# 未转义 LaTeX 反斜杠（JSON 解析失败修复）
+# ---------------------------------------------------------------------------
+def test_parse_json_response_unescaped_latex_backslash():
+    """JSON 字符串内未转义的 LaTeX 反斜杠（\\Delta）应修复后解析成功。
+
+    复现 app.log 报错场景：LLM 输出 "\\Delta"（单反斜杠，非法 JSON 转义），
+    json.loads 抛 "Invalid \\escape"。
+    """
+    text = '{"results": "the gap \\Delta_0 is 130 meV", "setup": "T_c = 107 K"}'
+    parsed = parse_json_response(text)
+    assert parsed is not None
+    assert "\\Delta_0" in parsed["results"], f"应保留 \\Delta 字面量：{parsed}"
+    assert parsed["setup"] == "T_c = 107 K"
+
+
+def test_parse_json_response_single_quoted_dict():
+    """Python 风格单引号 dict（ast.literal_eval 兜底）。"""
+    text = "{'setup': 'measured gap', 'results': 'T_c = 107 K'}"
+    parsed = parse_json_response(text)
+    assert parsed is not None
+    assert parsed["setup"] == "measured gap"
+    assert parsed["results"] == "T_c = 107 K"
+
+
+# ---------------------------------------------------------------------------
+# ensure_latex_math：裸数学片段自动包裹 $...$
+# ---------------------------------------------------------------------------
+def test_ensure_math_wraps_greek_token():
+    """含希腊字母的连续片段应被 $...$ 包裹（实验段落的裸公式）。"""
+    out = ensure_latex_math("能隙 2Δ0~130 meV，临界温度 Tc=107 K")
+    assert "$2Δ0~130$" in out, f"Δ 片段应被包裹：{out}"
+    # Tc=107 K 无数学信号（无希腊字母/LaTeX 命令），保持原样
+    assert "Tc=107 K" in out
+
+
+def test_ensure_math_wraps_latex_command():
+    """含 LaTeX 命令（\\Delta）的片段应被包裹。"""
+    out = ensure_latex_math("gap \\Delta_0 = 130 meV")
+    assert "$\\Delta_0$" in out, f"LaTeX 命令应被包裹：{out}"
+
+
+def test_ensure_math_keeps_existing_math():
+    """已用 $...$ 包裹的数学不应被二次包裹。"""
+    src = "临界温度 $T_c$=107 K，能隙 2Δ0"
+    out = ensure_latex_math(src)
+    assert out.count("$T_c$") == 1, f"已有数学不应重复包裹：{out}"
+    assert "$2Δ0$" in out, "裸片段仍应被包裹"
+
+
+def test_ensure_math_plain_text_unchanged():
+    """无数学信号的普通文本应原样保留。"""
+    src = "实验结果表明方法有效，对比 baseline 提升明显。"
+    assert ensure_latex_math(src) == src
+
+
+def test_ensure_math_empty():
+    """空文本返回空。"""
+    assert ensure_latex_math("") == ""
+    assert ensure_latex_math(None) == ""

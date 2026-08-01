@@ -10,19 +10,35 @@ import pytest
 
 from streamlit.testing.v1 import AppTest
 
+from frontend.utils import config_store
+
 pytest.importorskip("streamlit", minversion="1.30")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_config_file(tmp_path):
+    """隔离用户配置文件：测试使用临时路径，避免污染/受真实 data/user_config.json 影响。"""
+    with patch.object(config_store, "CONFIG_FILE", tmp_path / "user_config.json"):
+        yield
 
 # 模拟后端返回的完整分析结果
 MOCK_RESULT = {
     "paper_id": "p123",
     "summary": "这是一个由 Mock 后端生成的测试摘要。",
+    "summary_evidence": [
+        {"claim": "提出新的注意力机制", "quote": "We propose a novel attention mechanism.", "section": "Introduction", "page": 2},
+    ],
     "core_contributions": ["提出了一种新的注意力机制"],
+    "contributions_evidence": [
+        {"claim": "提出了一种新的注意力机制", "quote": "This work introduces attention.", "section": "Method", "page": 3},
+    ],
     "method_flowchart": "graph TD; A[输入] --> B[处理] --> C[输出]",
     "formula_explanations": [
         {"latex": "y = Wx + b", "explanation": "线性变换。", "variables": {"W": "权重矩阵"}}
     ],
     "experimental_results": {"setup": "WMT14", "results": "提升 2 个点", "conclusion": "方法有效"},
     "reviewer_questions": ["基线选择是否公平？"],
+    "raw_responses": {"summary": '{"summary": "mock"}'},
 }
 
 
@@ -110,6 +126,11 @@ def test_full_upload_analyze_display_flow(mock_client):
     # 结果视图应展示摘要
     texts = [t.value for t in at.markdown]
     assert any("摘要" in t for t in texts), "结果视图应展示摘要"
+    # 原文引用 expander 应渲染
+    expander_labels = [e.label for e in at.expander]
+    assert any("原文出处" in l for l in expander_labels), (
+        f"结果视图应渲染原文出处 expander，实际 {expander_labels}"
+    )
 
 
 def test_sidebar_test_connection(mock_client):
@@ -120,6 +141,71 @@ def test_sidebar_test_connection(mock_client):
     texts = [s.value for s in at.success]
     assert any("后端连接正常" in t for t in texts)
     assert mock_client.health_check.call_count == 1
+
+
+def test_saved_config_loaded_into_session():
+    """本地保存过的配置应作为 session_state 默认值加载（theme/provider/模型/Key）。"""
+    config_store.save_config({
+        "theme": "light",
+        "provider": "claude",
+        "model": "claude-sonnet-5",
+        "api_keys": {"claude": "sk-ant-test"},
+        "analysis_options": {"summary": False},
+    })
+    at = _run_app()
+    assert len(at.exception) == 0, f"应用启动异常：{at.exception}"
+    assert at.session_state["theme"] == "light"
+    assert at.session_state["provider"] == "claude"
+    assert at.session_state["model"] == "claude-sonnet-5"
+    assert at.session_state["api_keys"].get("claude") == "sk-ant-test"
+    # 分析选项合并：保存的 summary=False 生效，其余保持默认
+    assert at.session_state["analysis_options"]["summary"] is False
+    assert at.session_state["analysis_options"]["contributions"] is True
+
+
+def test_legacy_config_migrated():
+    """旧版配置格式（deepseek_key/claude_key/model_override）应迁移到新格式。"""
+    config_store.save_config({
+        "theme": "dark",
+        "provider": "deepseek",
+        "model_override": "deepseek-reasoner",
+        "deepseek_key": "sk-legacy",
+        "claude_key": "",
+    })
+    at = _run_app()
+    assert len(at.exception) == 0, f"应用启动异常：{at.exception}"
+    assert at.session_state["api_keys"].get("deepseek") == "sk-legacy"
+    assert at.session_state["model"] == "deepseek-reasoner"
+
+
+def test_provider_and_model_dropdowns():
+    """侧边栏应有 Provider 与模型下拉；切换 Provider 更新 session_state。"""
+    at = _run_app()
+    assert at.session_state["provider"] == "deepseek", "默认应为 deepseek"
+
+    # selectbox 顺序：主题(0)、Provider(1)、模型(2)
+    assert len(at.selectbox) >= 3, "应有主题/Provider/模型三个下拉"
+    # 默认模型 = deepseek 的默认模型
+    assert at.session_state["model"] == "deepseek-v4-flash"
+
+    # 切换到 Claude → rerun 后 provider 更新、模型变为 claude 默认
+    at.selectbox[1].set_value("Claude").run()
+    assert len(at.exception) == 0, f"切换 Provider 异常：{at.exception}"
+    assert at.session_state["provider"] == "claude"
+    assert at.session_state["model"] == "claude-sonnet-5"
+
+
+def test_model_custom_option():
+    """模型下拉选择"自定义..."后应出现手动输入框并保存 model。"""
+    at = _run_app()
+    # 模型下拉是第 3 个（索引 2），选择自定义
+    at.selectbox[2].set_value("✨ 自定义...").run()
+    assert len(at.exception) == 0, f"自定义选项异常：{at.exception}"
+    # 出现自定义模型输入框（text_input）
+    assert len(at.text_input) >= 1, "自定义模型名输入框应出现"
+    at.text_input[-1].set_value("my-custom-model").run()
+    assert len(at.exception) == 0
+    assert at.session_state["model"] == "my-custom-model"
 
 
 def test_theme_switch():

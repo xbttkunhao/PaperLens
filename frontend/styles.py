@@ -419,6 +419,34 @@ _SHARED_CSS = """
 [data-testid="stMainMenu"] {
   display: none !important;
 }
+
+/* ---- 隐藏其余 Streamlit 默认 UI 元素 ----
+   用户要求页面不显示任何 Streamlit 提示/弹窗/元素/引导 */
+
+/* 隐藏 st.code 代码块的复制按钮（根除"Copied"toast 源头） */
+[data-testid="stCodeCopyButton"] {
+  display: none !important;
+}
+
+/* 隐藏 Toast 通知容器（兜底：即使其他方式触发 toast 也不展示） */
+[data-testid="stToastContainer"] {
+  display: none !important;
+}
+
+/* 隐藏页面顶部彩色装饰条 */
+#stDecoration {
+  display: none !important;
+}
+
+/* 隐藏右下角 "Running..." 状态指示器 */
+[data-testid="stStatusWidget"] {
+  display: none !important;
+}
+
+/* 隐藏页面底部 "Made with Streamlit" 文字 */
+footer {
+  display: none !important;
+}
 """
 
 

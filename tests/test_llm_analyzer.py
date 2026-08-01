@@ -288,3 +288,98 @@ def test_extract_json_with_surrounding_text():
 
     text = "这是分析结果：\n{\"a\": 1}\n以上为结论"
     assert extract_json_from_response(text) == '{"a": 1}'
+
+
+# ---------------------------------------------------------------------------
+# 原文引用（evidence）测试
+# ---------------------------------------------------------------------------
+
+
+async def test_summary_evidence_parsed_and_page_located():
+    """摘要 evidence 应解析为 SourceRef，并在正文中匹配出页码。"""
+    doc = make_doc()
+    doc.full_text = "引言文本。核心论断句：该方法显著提升了性能。后续内容。"
+    doc.metadata["pages"] = 3
+    responses = dict(MockLLMProvider.DEFAULT_RESPONSES)
+    responses["摘要"] = json.dumps(
+        {
+            "summary": "测试摘要。",
+            "evidence": [{"claim": "方法显著提升性能", "quote": "该方法显著提升了性能"}],
+        },
+        ensure_ascii=False,
+    )
+    provider = MockLLMProvider(responses)
+
+    result = await _analyze_or_skip(doc, provider, options=all_options(True))
+
+    assert result.summary_evidence, "应解析出摘要原文引用"
+    ref = result.summary_evidence[0]
+    assert ref.claim == "方法显著提升性能"
+    assert ref.quote == "该方法显著提升了性能"
+    assert 1 <= ref.page <= 3, f"页码应在 1-3 之间，实际 {ref.page}"
+
+
+async def test_evidence_with_section_marker():
+    """quote 携带 [§N] 段落标记时，直接取对应 chunk 的 page_start。"""
+    doc = make_doc()
+    doc.chunks = [
+        TextChunk(text="第一段内容", page_start=1, token_count=10),
+        TextChunk(text="第二段内容", page_start=2, token_count=10),
+    ]
+    responses = dict(MockLLMProvider.DEFAULT_RESPONSES)
+    responses["摘要"] = json.dumps(
+        {
+            "summary": "测试摘要。",
+            "evidence": [{"claim": "论断", "quote": "[§2] 第二段内容"}],
+        },
+        ensure_ascii=False,
+    )
+    provider = MockLLMProvider(responses)
+
+    result = await _analyze_or_skip(doc, provider, options=all_options(True))
+
+    ref = result.summary_evidence[0]
+    assert ref.page == 2, f"[§2] 应定位到第 2 段（page_start=2），实际 {ref.page}"
+    assert ref.quote == "第二段内容", "[§N] 标记应从 quote 中剥离"
+
+
+async def test_contributions_new_format_with_quotes():
+    """贡献新格式（含 quote 的 dict 列表）应同时解析出文本与原文引用。"""
+    doc = make_doc()
+    responses = dict(MockLLMProvider.DEFAULT_RESPONSES)
+    responses["贡献"] = json.dumps(
+        {
+            "contributions": [
+                {"contribution": "贡献一", "quote": "第一段原文"},
+                {"contribution": "贡献二"},
+            ]
+        },
+        ensure_ascii=False,
+    )
+    provider = MockLLMProvider(responses)
+
+    result = await _analyze_or_skip(doc, provider, options=all_options(True))
+
+    assert result.core_contributions == ["贡献一", "贡献二"]
+    assert len(result.contributions_evidence) == 1, "只有带 quote 的贡献生成引用"
+    assert result.contributions_evidence[0].claim == "贡献一"
+
+
+async def test_contributions_old_format_compatible():
+    """贡献旧格式（纯字符串列表）仍兼容，evidence 为空。"""
+    result = await _analyze_or_skip(make_doc(), MockLLMProvider())
+
+    assert result.core_contributions, "旧格式贡献列表应正常解析"
+    assert result.contributions_evidence == [], "旧格式无 quote，evidence 应为空"
+
+
+async def test_to_dict_includes_raw_responses_and_evidence():
+    """to_dict() 应包含 raw_responses（调试）与 evidence 字段（原文引用）。"""
+    result = await _analyze_or_skip(make_doc(), MockLLMProvider())
+
+    d = result.to_dict()
+    assert "raw_responses" in d, "to_dict 应保留 raw_responses（供排查 LLM 原始返回）"
+    assert d["raw_responses"], "raw_responses 应非空"
+    assert "summary_evidence" in d
+    assert "contributions_evidence" in d
+    assert isinstance(d["summary_evidence"], list)

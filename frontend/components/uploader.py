@@ -15,7 +15,14 @@ def _upload_and_start(files: list[tuple[bytes, str]]) -> list[dict]:
     """上传并触发分析多个 PDF，返回论文条目列表。"""
     client = get_client()
     provider = st.session_state.get("provider", "deepseek")
-    api_key = st.session_state.get(f"{provider}_key", "")
+    api_keys = st.session_state.get("api_keys", {})
+    api_key = api_keys.get(provider, "")
+    # 本地服务（如 Ollama）免 Key：后端要求非空，用占位值
+    if not api_key:
+        from engine.llm.provider_config import PROVIDERS
+
+        if not PROVIDERS[provider].require_api_key:
+            api_key = "ollama"
     options = st.session_state.get("analysis_options", {})
 
     papers: list[dict] = []
@@ -40,7 +47,7 @@ def _upload_and_start(files: list[tuple[bytes, str]]) -> list[dict]:
             paper_id,
             provider=provider,
             api_key=api_key,
-            model=st.session_state.get("model_override") or None,
+            model=st.session_state.get("model") or None,
             options=options,
         )
         if "error" in analysis:

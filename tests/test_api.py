@@ -284,11 +284,11 @@ def test_missing_api_key(client, sample_pdf_path):
 
 
 def test_invalid_provider(client, sample_pdf_path):
-    """非法 provider → 422 校验错误。"""
+    """非法 provider（未在注册表中）→ 422 校验错误。"""
     data = _upload_pdf(client, sample_pdf_path)
     resp = client.post(
         f"/api/v1/analyze/{data['paper_id']}",
-        json={"provider": "openai", "api_key": "sk-test"},
+        json={"provider": "nonexistent", "api_key": "sk-test"},
     )
     assert resp.status_code == 422
 
