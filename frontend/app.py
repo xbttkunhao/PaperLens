@@ -20,12 +20,12 @@ from frontend.utils import session
 setup_logging("logs/frontend.log")
 
 st.set_page_config(
-    page_title="AI Paper Reading Assistant",
+    page_title="PaperLens · AI 论文阅读助手",
     page_icon="📄",
     layout="wide",
     initial_sidebar_state="expanded",
     menu_items={
-        "About": "AI 论文阅读助手：上传 PDF → 生成结构化笔记（摘要/贡献/流程图/公式/实验/审稿）。",
+        "About": "PaperLens：上传 PDF → 生成结构化笔记（摘要/贡献/流程图/公式/实验/审稿）。",
         "Get Help": "https://github.com/",
     },
 )

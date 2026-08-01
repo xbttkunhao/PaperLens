@@ -3,14 +3,14 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ai-paper-reading-assistant"
+name = "paperlens"
 version = "0.1.0"
-description = "AI 论文阅读助手：上传论文 PDF，自动生成结构化笔记"
+description = "PaperLens：AI 论文阅读助手——上传论文 PDF，自动生成结构化笔记"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { file = "LICENSE" }
 authors = [
-    { name = "AI Paper Reading Assistant Team" },
+    { name = "xbtt" },
 ]
 keywords = ["ai", "paper", "pdf", "llm", "literature-review"]
 dependencies = [
