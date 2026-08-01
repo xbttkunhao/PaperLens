@@ -1,6 +1,65 @@
-"""结果展示组件：Tab 式展示分析结果。"""
+"""结果展示组件：Tab 式展示分析结果 + 导出 Markdown + 重新上传。"""
+
+import json
 
 import streamlit as st
+
+from frontend.utils import session
+
+
+def _build_markdown(result: dict) -> str:
+    """将分析结果组装为 Markdown 文本（供导出下载）。"""
+    lines: list[str] = []
+    title = st.session_state.get("filename", "论文分析笔记")
+    lines.append(f"# {title}\n")
+
+    if result.get("summary"):
+        lines.append("## 摘要\n")
+        lines.append(result["summary"] + "\n")
+
+    if result.get("core_contributions"):
+        lines.append("## 核心贡献\n")
+        for c in result["core_contributions"]:
+            lines.append(f"- {c}")
+        lines.append("")
+
+    if result.get("method_flowchart"):
+        lines.append("## 方法流程图\n")
+        lines.append("```mermaid")
+        lines.append(result["method_flowchart"])
+        lines.append("```\n")
+
+    if result.get("formula_explanations"):
+        lines.append("## 关键公式解释\n")
+        for f in result["formula_explanations"]:
+            latex = f.get("latex", "")
+            explanation = f.get("explanation", "")
+            lines.append(f"### 公式：`{latex}`")
+            lines.append(f"{explanation}")
+            variables = f.get("variables") or {}
+            if variables:
+                lines.append("变量说明：")
+                for var, meaning in variables.items():
+                    lines.append(f"- `{var}`：{meaning}")
+            lines.append("")
+
+    exp = result.get("experimental_results") or {}
+    if exp.get("setup") or exp.get("results") or exp.get("conclusion"):
+        lines.append("## 实验结果\n")
+        if exp.get("setup"):
+            lines.append(f"**实验设置**：{exp['setup']}\n")
+        if exp.get("results"):
+            lines.append(f"**主要结果**：{exp['results']}\n")
+        if exp.get("conclusion"):
+            lines.append(f"**结论**：{exp['conclusion']}\n")
+
+    if result.get("reviewer_questions"):
+        lines.append("## 审稿问题\n")
+        for i, q in enumerate(result["reviewer_questions"], 1):
+            lines.append(f"{i}. {q}")
+        lines.append("")
+
+    return "\n".join(lines)
 
 
 def render(result: dict) -> None:
@@ -9,14 +68,30 @@ def render(result: dict) -> None:
         st.warning("暂无分析结果")
         return
 
+    # 顶部：元数据 + 导出
+    st.title("📊 分析结果")
+    paper_id = result.get("paper_id", "")
+    filename = st.session_state.get("filename", "")
+    if paper_id:
+        st.caption(f"论文：{filename or paper_id} ｜ Paper ID：{paper_id}")
+
+    md_text = _build_markdown(result)
+    st.download_button(
+        "📥 导出 Markdown",
+        data=md_text.encode("utf-8"),
+        file_name=f"{filename or 'paper'}_note.md".replace(".pdf", ""),
+        mime="text/markdown",
+    )
+
     tabs = st.tabs(["📋 概览", "🧪 方法论", "📊 实验", "❓ 审稿", "📦 原始数据"])
 
     # Tab 1: 概览
     with tabs[0]:
-        st.header(result.get("title", "论文概览"))
         if result.get("summary"):
             st.markdown("### 摘要")
             st.write(result["summary"])
+        else:
+            st.caption("未生成摘要")
         if result.get("core_contributions"):
             st.markdown("### 核心贡献")
             for c in result["core_contributions"]:
@@ -27,11 +102,18 @@ def render(result: dict) -> None:
         if result.get("method_flowchart"):
             st.markdown("### 方法流程图")
             st.markdown(f"```mermaid\n{result['method_flowchart']}\n```")
+        else:
+            st.caption("未生成流程图")
         if result.get("formula_explanations"):
             st.markdown("### 关键公式解释")
             for f in result["formula_explanations"]:
                 with st.expander(f"公式：${f.get('latex', '')}$"):
                     st.write(f.get("explanation", ""))
+                    variables = f.get("variables") or {}
+                    if variables:
+                        st.markdown("**变量说明**")
+                        for var, meaning in variables.items():
+                            st.markdown(f"- `{var}`：{meaning}")
 
     # Tab 3: 实验
     with tabs[2]:
@@ -45,20 +127,37 @@ def render(result: dict) -> None:
         if exp.get("conclusion"):
             st.markdown("### 结论")
             st.write(exp["conclusion"])
+        if not any(exp.get(k) for k in ("setup", "results", "conclusion")):
+            st.caption("未生成实验总结")
 
     # Tab 4: 审稿
     with tabs[3]:
         if result.get("reviewer_questions"):
             st.markdown("### Reviewer 问题")
-            for i, q in enumerate(result["reviewer_questions"], 1):
-                st.markdown(f"{i}. {q}")
-        # TODO(Phase 5): 添加一键复制按钮
+            questions_text = "\n".join(
+                f"{i}. {q}" for i, q in enumerate(result["reviewer_questions"], 1)
+            )
+            st.code(questions_text, language=None)
+            st.download_button(
+                "📋 复制审稿问题",
+                data=questions_text.encode("utf-8"),
+                file_name="reviewer_questions.txt",
+                mime="text/plain",
+            )
+        else:
+            st.caption("未生成审稿问题")
 
     # Tab 5: 原始数据
     with tabs[4]:
         st.json(result)
-        # TODO(Phase 5): 添加导出 Markdown 按钮
+        st.download_button(
+            "📥 导出 JSON",
+            data=json.dumps(result, ensure_ascii=False, indent=2).encode("utf-8"),
+            file_name=f"{filename or 'paper'}_raw.json".replace(".pdf", ""),
+            mime="application/json",
+        )
 
-    if st.button("上传新论文", use_container_width=True):
-        # TODO(Phase 5): 重置状态
-        pass
+    st.divider()
+    if st.button("🔄 上传新论文", use_container_width=True):
+        session.reset_analysis()
+        st.rerun()

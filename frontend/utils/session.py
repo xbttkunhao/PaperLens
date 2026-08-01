@@ -10,7 +10,17 @@ DEFAULT_STATE = {
     "deepseek_key": "",
     "claude_key": "",
     "provider": "deepseek",
+    "model_override": "",
+    "analysis_options": {
+        "summary": True,
+        "contributions": True,
+        "method": True,
+        "formulas": True,
+        "experiments": True,
+        "reviewer": True,
+    },
     "uploaded_file": None,
+    "filename": "",
     "paper_id": None,
     "analysis_status": None,
     "analysis_result": None,
@@ -26,8 +36,9 @@ def init_state() -> None:
 
 
 def reset_analysis() -> None:
-    """重置分析状态（上传新论文时调用）。"""
+    """重置分析状态（上传新论文时调用），保留 API Key 与 Provider 配置。"""
     st.session_state["uploaded_file"] = None
+    st.session_state["filename"] = ""
     st.session_state["paper_id"] = None
     st.session_state["analysis_status"] = None
     st.session_state["analysis_result"] = None

@@ -1,6 +1,18 @@
-"""侧边栏组件：API Key 配置、模型选择、分析选项。"""
+"""侧边栏组件：API Key 配置、模型选择、分析选项、连接测试。"""
 
 import streamlit as st
+
+from frontend.utils.api_client import get_client
+
+# 六类分析任务的选项键名与中文标签（与 backend AnalysisOptions 字段对应）
+ANALYSIS_OPTIONS = [
+    ("summary", "论文摘要"),
+    ("contributions", "核心贡献"),
+    ("method", "方法流程图"),
+    ("formulas", "公式解释"),
+    ("experiments", "实验结果"),
+    ("reviewer", "审稿问题"),
+]
 
 
 def render() -> None:
@@ -25,11 +37,35 @@ def render() -> None:
         st.session_state["claude_key"] = claude_key
 
         st.subheader("模型选择")
-        st.session_state["provider"] = st.selectbox(
+        provider = st.selectbox(
             "Provider",
             ["deepseek", "claude"],
+            index=0 if st.session_state.get("provider") == "deepseek" else 1,
             help="选择用于分析的 LLM 提供商",
         )
+        st.session_state["provider"] = provider
 
-        # TODO(Phase 5): 添加"测试连接"按钮与验证逻辑
-        # TODO(Phase 5): 添加分析选项开关（每类输出可选）
+        model_override = st.text_input(
+            "模型覆盖（可选）",
+            value=st.session_state.get("model_override", ""),
+            placeholder="留空使用默认模型（deepseek-chat / claude-sonnet）",
+            help="例如 deepseek-reasoner；留空则使用 Provider 默认模型",
+        )
+        st.session_state["model_override"] = model_override
+
+        st.subheader("分析选项")
+        current = st.session_state.get("analysis_options", {})
+        st.caption("选择要生成的分析类型")
+        updated = dict(current)
+        for key, label in ANALYSIS_OPTIONS:
+            updated[key] = st.checkbox(label, value=bool(current.get(key, True)))
+        st.session_state["analysis_options"] = updated
+
+        st.divider()
+
+        if st.button("🔌 测试连接", use_container_width=True):
+            client = get_client()
+            if client.health_check():
+                st.success("✅ 后端连接正常")
+            else:
+                st.error("❌ 无法连接后端，请确认已启动（python run.py）")

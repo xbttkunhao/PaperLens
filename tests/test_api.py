@@ -38,16 +38,10 @@ def _clean_service_state(tmp_path, monkeypatch):
     from backend.services.analysis_service import get_analysis_service
 
     # 数据目录隔离：monkeypatch 会在测试结束后自动还原
+    # （引擎 DEFAULT_OUTPUT_DIR 已由 conftest 的 autouse fixture 统一重定向）
     settings = get_settings()
     monkeypatch.setattr(settings, "upload_dir", tmp_path / "uploads")
     monkeypatch.setattr(settings, "output_dir", tmp_path / "outputs")
-
-    # 引擎内部用硬编码 DEFAULT_OUTPUT_DIR 保存提取的图片，一并重定向到临时目录，
-    # 避免测试在真实 data/outputs 产生残留
-    import engine.pdf_parser.extractor as extractor_mod
-
-    monkeypatch.setattr(extractor_mod, "DEFAULT_OUTPUT_DIR", tmp_path / "outputs")
-
     settings.ensure_directories()
 
     svc = get_analysis_service()
