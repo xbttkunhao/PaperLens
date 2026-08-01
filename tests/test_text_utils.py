@@ -2,7 +2,7 @@
 
 import pytest
 
-from engine.utils.text_utils import parse_json_response, sanitize_mermaid
+from engine.utils.text_utils import parse_json_response, sanitize_llm_text, sanitize_mermaid
 
 
 # ---------------------------------------------------------------------------
@@ -125,3 +125,43 @@ def test_mermaid_empty():
     """空文本返回空。"""
     assert sanitize_mermaid("") == ""
     assert sanitize_mermaid(None) == ""
+
+
+# ---------------------------------------------------------------------------
+# sanitize_llm_text
+# ---------------------------------------------------------------------------
+def test_sanitize_escapes_tilde():
+    """裸 ~（LaTeX 间距泄漏）被转义为 \\~，避免删除线。"""
+    src = "能隙大小2Δ0~130 meV，主要出现在小动量区域"
+    out = sanitize_llm_text(src)
+    assert "2Δ0\\~130 meV" in out, f"~ 应转义：{out}"
+    assert "~~" not in out
+
+
+def test_sanitize_protects_math():
+    """$...$ 数学片段不被转义。"""
+    src = "临界温度 $T_c$=107 K，能隙 $2\\Delta_0 \\sim 130$ meV"
+    out = sanitize_llm_text(src)
+    assert "$T_c$" in out, f"数学片段应保留：{out}"
+    assert "$2\\Delta_0 \\sim 130$" in out
+
+
+def test_sanitize_math_and_tilde_combined():
+    """数学内有 ~ 保留；数学外的裸 ~ 转义。"""
+    src = "公式 $x \\sim y$，然后有~间距，再 $a~b$"
+    out = sanitize_llm_text(src)
+    assert "$x \\sim y$" in out, "数学内 ~ 应保留"
+    assert "有\\~间距" in out, "数学外 ~ 应转义"
+
+
+def test_sanitize_empty():
+    """空文本返回空。"""
+    assert sanitize_llm_text("") == ""
+    assert sanitize_llm_text(None) == ""
+
+
+def test_sanitize_display_block_math():
+    """$$...$$ 块级数学保留。"""
+    src = "公式：$$E = mc^2$$ 结论"
+    out = sanitize_llm_text(src)
+    assert "$$E = mc^2$$" in out

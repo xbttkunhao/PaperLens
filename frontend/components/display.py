@@ -4,7 +4,13 @@ import json
 
 import streamlit as st
 
+from engine.utils.text_utils import sanitize_llm_text, sanitize_mermaid
 from frontend.utils import session
+
+
+def _md(text: str) -> str:
+    """清洗 LLM 叙述文本后经 markdown 渲染（保护 $...$ 数学、防裸 ~ 删除线）。"""
+    return sanitize_llm_text(text)
 
 
 def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
@@ -14,18 +20,18 @@ def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
 
     if result.get("summary"):
         lines.append("## 摘要\n")
-        lines.append(result["summary"] + "\n")
+        lines.append(sanitize_llm_text(result["summary"]) + "\n")
 
     if result.get("core_contributions"):
         lines.append("## 核心贡献\n")
         for c in result["core_contributions"]:
-            lines.append(f"- {c}")
+            lines.append(f"- {sanitize_llm_text(c)}")
         lines.append("")
 
     if result.get("method_flowchart"):
         lines.append("## 方法流程图\n")
         lines.append("```mermaid")
-        lines.append(result["method_flowchart"])
+        lines.append(sanitize_mermaid(result["method_flowchart"]))
         lines.append("```\n")
 
     if result.get("formula_explanations"):
@@ -34,7 +40,7 @@ def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
             latex = f.get("latex", "")
             explanation = f.get("explanation", "")
             lines.append(f"### 公式：`{latex}`")
-            lines.append(f"{explanation}")
+            lines.append(f"{sanitize_llm_text(explanation)}")
             variables = f.get("variables") or {}
             if variables:
                 lines.append("变量说明：")
@@ -46,16 +52,16 @@ def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
     if exp.get("setup") or exp.get("results") or exp.get("conclusion"):
         lines.append("## 实验结果\n")
         if exp.get("setup"):
-            lines.append(f"**实验设置**：{exp['setup']}\n")
+            lines.append(f"**实验设置**：{sanitize_llm_text(exp['setup'])}\n")
         if exp.get("results"):
-            lines.append(f"**主要结果**：{exp['results']}\n")
+            lines.append(f"**主要结果**：{sanitize_llm_text(exp['results'])}\n")
         if exp.get("conclusion"):
-            lines.append(f"**结论**：{exp['conclusion']}\n")
+            lines.append(f"**结论**：{sanitize_llm_text(exp['conclusion'])}\n")
 
     if result.get("reviewer_questions"):
         lines.append("## 审稿问题\n")
         for i, q in enumerate(result["reviewer_questions"], 1):
-            lines.append(f"{i}. {q}")
+            lines.append(f"{i}. {sanitize_llm_text(q)}")
         lines.append("")
 
     return "\n".join(lines)
@@ -97,20 +103,18 @@ def render(result: dict, paper: dict | None = None) -> None:
     with tabs[0]:
         if result.get("summary"):
             st.markdown("### 摘要")
-            st.write(result["summary"])
+            st.markdown(_md(result["summary"]))
         else:
             st.caption("未生成摘要")
         if result.get("core_contributions"):
             st.markdown("### 核心贡献")
             for c in result["core_contributions"]:
-                st.markdown(f"- {c}")
+                st.markdown(f"- {_md(c)}")
 
     # Tab 2: 方法论
     with tabs[1]:
         if result.get("method_flowchart"):
             st.markdown("### 方法流程图")
-            from engine.utils.text_utils import sanitize_mermaid
-
             flowchart = sanitize_mermaid(result["method_flowchart"])
             st.markdown(f"```mermaid\n{flowchart}\n```")
         else:
@@ -124,7 +128,7 @@ def render(result: dict, paper: dict | None = None) -> None:
                         st.latex(latex_str)  # 用 KaTeX 渲染公式
                     explanation = f.get("explanation", "")
                     if explanation:
-                        st.markdown(explanation)  # 支持内联 $...$ LaTeX
+                        st.markdown(_md(explanation))  # 支持内联 $...$ LaTeX
                     variables = f.get("variables") or {}
                     if variables:
                         st.markdown("**变量说明**")
@@ -138,13 +142,13 @@ def render(result: dict, paper: dict | None = None) -> None:
         exp = result.get("experimental_results", {})
         if exp.get("setup"):
             st.markdown("### 实验设置")
-            st.write(exp["setup"])
+            st.markdown(_md(exp["setup"]))
         if exp.get("results"):
             st.markdown("### 实验结果")
-            st.write(exp["results"])
+            st.markdown(_md(exp["results"]))
         if exp.get("conclusion"):
             st.markdown("### 结论")
-            st.write(exp["conclusion"])
+            st.markdown(_md(exp["conclusion"]))
         if not any(exp.get(k) for k in ("setup", "results", "conclusion")):
             st.caption("未生成实验总结")
 

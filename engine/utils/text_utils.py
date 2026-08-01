@@ -130,3 +130,39 @@ def sanitize_mermaid(text: str) -> str:
         return m.group(0)
 
     return re.sub(r"\[([^\]]*)\]", _fix, text)
+
+
+def sanitize_llm_text(text: str) -> str:
+    """清洗 LLM 生成的叙述性文本，保证安全渲染。
+
+    背景：LLM 常在正文中输出裸数学符号（如 `2Δ0~130 meV`、`Tc=107 K`），
+    并泄漏 LaTeX 间距符号 `~`。裸 `~` 在 markdown 渲染时可能被当作删除线
+    语法，导致整段文字被错误划线。
+
+    处理：
+    1. 保护 `$...$` / `$$...$$` 数学片段（供 KaTeX 渲染，不被转义）
+    2. 非数学部分：转义所有裸 `~` 为 `\\~`（显示为字面 `~`，避免删除线）
+    3. 还原数学片段
+
+    Args:
+        text: LLM 原始文本。
+
+    Returns:
+        可安全经 markdown 渲染的文本。
+    """
+    if not text:
+        return ""
+    # 1. 保护数学片段
+    protected: list[str] = []
+
+    def _keep(m: re.Match) -> str:
+        protected.append(m.group(0))
+        return f"\x00MATH{len(protected) - 1}\x00"
+
+    processed = re.sub(r"\$\$.*?\$\$|\$[^$\n]+\$", _keep, text, flags=re.DOTALL)
+    # 2. 转义裸 ~（防止被解析为删除线）
+    processed = processed.replace("~", "\\~")
+    # 3. 还原数学片段
+    for i, piece in enumerate(protected):
+        processed = processed.replace(f"\x00MATH{i}\x00", piece)
+    return processed
