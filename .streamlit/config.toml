@@ -1,0 +1,11 @@
+# Streamlit 主题配置
+[theme]
+base = "dark"
+primaryColor = "#FF4B4B"
+backgroundColor = "#0E1117"
+secondaryBackgroundColor = "#262730"
+textColor = "#FAFAFA"
+
+[server]
+# 允许前端通过 http://localhost 访问
+headless = true

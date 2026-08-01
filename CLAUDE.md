@@ -71,10 +71,12 @@ Frontend (Streamlit :8501) → Backend (FastAPI :8000) → Engine (纯 Python �
 | 3 | LLM 分析引擎 | ✅ 已完成（base/deepseek/claude/prompts/analyzer + 24 测试） |
 | 4 | Backend API | ✅ 已完成（services/pdf_service + analysis_service、5 端点、40 测试） |
 | 5 | 前端界面 | ✅ 已完成（api_client + 4 组件 + app.py、55 测试） |
-| 6 | 集成测试 | ⏳ 未开始 |
+| 6 | 集成测试与打磨 | ✅ 已完成（README 完善、暗色主题、示例按钮、空文本检测、67 测试） |
+
+**MVP 已完整交付**（Phase 1-6 ✅）：上传 PDF → 解析 → LLM 分析 → 前端展示 → 导出，全链路可用。
 
 **开发进展见 [开发日志.md](开发日志.md)，每次开发必须同步更新该文档。**
-**Phase 2-5 已实现：`parse_pdf()` → ParsedDocument、`analyze_paper()` → AnalysisResult、REST API（上传/分析/状态/结果/删除）、Streamlit 前端（配置/上传/进度/结果展示）均可用；marker 为懒加载增强，未安装时用启发式回退。**
+**Phase 2-6 已实现：`parse_pdf()` → ParsedDocument、`analyze_paper()` → AnalysisResult、REST API（上传/分析/状态/结果/删除）、Streamlit 前端（配置/上传/进度/结果展示）均可用；marker 为懒加载增强，未安装时用启发式回退。**
 
 ## 关键约定
 

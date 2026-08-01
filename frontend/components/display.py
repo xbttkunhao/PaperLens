@@ -114,6 +114,8 @@ def render(result: dict) -> None:
                         st.markdown("**变量说明**")
                         for var, meaning in variables.items():
                             st.markdown(f"- `{var}`：{meaning}")
+        else:
+            st.caption("未检测到公式（或论文无 LaTeX 文本层）")
 
     # Tab 3: 实验
     with tabs[2]:

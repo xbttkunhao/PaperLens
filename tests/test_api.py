@@ -6,11 +6,13 @@
 - 分析生命周期（上传 → 触发 → 轮询 → 结果 → 删除）
 - 错误路径（论文不存在 / 未分析取结果 / 重复触发 / 删除）
 - 请求校验（缺 API Key / 非法 provider / 无效 Key）
+- 空文本（扫描件）检测
 
 Mock 策略：分析阶段复用 test_llm_analyzer 的 MockLLMProvider，
 通过 monkeypatch 替换端点模块中的 create_provider。
 """
 
+import asyncio
 import time
 
 import pytest
@@ -304,6 +306,30 @@ def test_invalid_api_key(client, sample_pdf_path, monkeypatch):
     resp = _start_analysis(client, data["paper_id"])
     assert resp.status_code == 401
     assert resp.json()["error"] == "invalid_api_key"
+
+
+async def test_analysis_empty_text_detection():
+    """无可提取文本（扫描件）→ 任务标记 failed 而非空 prompt 调 LLM。"""
+    from backend.services.analysis_service import get_analysis_service
+    from engine.pdf_parser.extractor import ParsedDocument
+
+    svc = get_analysis_service()
+    paper_id = "empty-scan-doc"
+    doc = ParsedDocument(paper_id=paper_id, full_text="   \n  ")  # 仅空白文本
+    svc.cache_parsed(paper_id, doc)
+
+    await svc.start_analysis(paper_id, MockLLMProvider(), options={"summary": True})
+
+    # 等待后台任务进入终态（空文本检测立即完成）
+    status = None
+    for _ in range(50):
+        status = svc.get_status(paper_id)
+        if status.status in ("complete", "failed"):
+            break
+        await asyncio.sleep(0.05)
+
+    assert status is not None and status.status == "failed"
+    assert "扫描件" in status.message, f"应提示扫描件，实际：{status.message}"
 
 
 def test_analysis_all_tasks_failed(client, sample_pdf_path, monkeypatch):

@@ -56,29 +56,34 @@ def parse_json_response(text: str) -> dict | None:
         """仅当解析结果为 dict 时返回，否则返回 None。"""
         return parsed if isinstance(parsed, dict) else None
 
-    # 1. 标准解析（覆盖绝大多数正常响应）
-    try:
-        return _to_dict_or_none(json.loads(json_str))
-    except json.JSONDecodeError:
-        pass
+    def _py_to_json(s: str) -> str:
+        """转换 Python 风格布尔/None 为 JSON 小写形式（True->true / False->false / None->null）。
 
-    # 2. 清理尾随逗号后重试（LLM 常在数组/对象末尾多打一个逗号）
-    #    例如 "{'a': [1, 2,],}" -> "{'a': [1, 2]}"
-    try:
-        cleaned = re.sub(r",(\s*[}\]])", r"\1", json_str)
-        return _to_dict_or_none(json.loads(cleaned))
-    except json.JSONDecodeError:
-        pass
+        仅作为兜底，可能误替换字符串字面量，但换取更高的解析成功率。
+        """
+        return s.replace("True", "true").replace("False", "false").replace("None", "null")
 
-    # 3. 转换 Python 风格布尔/None 后重试（True->true / False->false / None->null）
-    #    仅作为最后兜底，可能误替换字符串字面量，但换取更高的解析成功率。
-    try:
-        converted = (
-            json_str.replace("True", "true").replace("False", "false").replace("None", "null")
-        )
-        return _to_dict_or_none(json.loads(converted))
-    except json.JSONDecodeError:
-        return None
+    # 候选字符串管线（可累积组合）：
+    #   1. 原始文本（覆盖绝大多数正常响应）
+    #   2. 清理尾随逗号（LLM 常在数组/对象末尾多打一个逗号）
+    #   3. 转换 Python 布尔/None
+    #   4. 清理尾随逗号 + 转换布尔（两类问题同时存在）
+    strip_comma = re.sub(r",(\s*[}\]])", r"\1", json_str)
+    candidates = [
+        json_str,
+        strip_comma,
+        _py_to_json(json_str),
+        _py_to_json(strip_comma),
+    ]
+
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    return None
 
 
 def truncate_text(text: str, max_chars: int = 12000) -> str:

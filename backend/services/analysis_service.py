@@ -89,6 +89,14 @@ class AnalysisService:
             try:
                 from engine.llm import analyze_paper
 
+                # 空文本检测：无可提取文本（如扫描件）时直接标记失败，避免空 prompt 调 LLM
+                full_text = getattr(parsed, "full_text", "") or ""
+                if not full_text.strip():
+                    state.status = "failed"
+                    state.error = "PDF 无可提取文本"
+                    state.message = "PDF 无可提取文本（可能是扫描件），请尝试上传 OCR 版本"
+                    return
+
                 result = await analyze_paper(
                     parsed,
                     provider,

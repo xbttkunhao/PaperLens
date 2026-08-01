@@ -1,8 +1,45 @@
-"""上传组件：PDF 上传、文件预览、触发上传与分析。"""
+"""上传组件：PDF 上传、文件预览、触发上传与分析、示例论文。"""
+
+from pathlib import Path
 
 import streamlit as st
 
 from frontend.utils.api_client import get_client
+
+# 示例论文路径（由 tests/make_fixture.py 生成）
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SAMPLE_PDF = PROJECT_ROOT / "data" / "fixtures" / "sample_paper.pdf"
+
+
+def _upload_and_analyze(file_bytes: bytes, filename: str) -> None:
+    """调用后端上传 PDF 并触发分析，失败时展示错误。"""
+    client = get_client()
+    provider = st.session_state.get("provider", "deepseek")
+    api_key = st.session_state.get(f"{provider}_key", "")
+
+    # 1. 上传 PDF
+    upload_result = client.upload_pdf(file_bytes, filename)
+    if "error" in upload_result:
+        st.error(f"上传失败：{upload_result['detail']}")
+        return
+    paper_id = upload_result["paper_id"]
+    st.session_state["paper_id"] = paper_id
+    st.session_state["filename"] = upload_result.get("filename", filename)
+
+    # 2. 触发分析
+    analysis = client.start_analysis(
+        paper_id,
+        provider=provider,
+        api_key=api_key,
+        model=st.session_state.get("model_override") or None,
+        options=st.session_state.get("analysis_options", {}),
+    )
+    if "error" in analysis:
+        st.error(f"分析启动失败：{analysis['detail']}")
+        return
+
+    st.session_state["analysis_status"] = "analyzing"
+    st.rerun()
 
 
 def render() -> None:
@@ -25,30 +62,12 @@ def render() -> None:
         st.session_state["uploaded_file"] = uploaded_file
 
         if st.button("开始分析", type="primary", use_container_width=True):
-            client = get_client()
-            provider = st.session_state.get("provider", "deepseek")
-            api_key = st.session_state.get(f"{provider}_key", "")
+            _upload_and_analyze(file_bytes, uploaded_file.name)
 
-            # 1. 上传 PDF
-            upload_result = client.upload_pdf(file_bytes, uploaded_file.name)
-            if "error" in upload_result:
-                st.error(f"上传失败：{upload_result['detail']}")
-                return
-            paper_id = upload_result["paper_id"]
-            st.session_state["paper_id"] = paper_id
-            st.session_state["filename"] = upload_result.get("filename", uploaded_file.name)
-
-            # 2. 触发分析
-            analysis = client.start_analysis(
-                paper_id,
-                provider=provider,
-                api_key=api_key,
-                model=st.session_state.get("model_override") or None,
-                options=st.session_state.get("analysis_options", {}),
-            )
-            if "error" in analysis:
-                st.error(f"分析启动失败：{analysis['detail']}")
-                return
-
-            st.session_state["analysis_status"] = "analyzing"
-            st.rerun()
+    # 示例论文入口
+    st.divider()
+    if st.button("📎 加载示例论文", use_container_width=True):
+        if SAMPLE_PDF.exists():
+            _upload_and_analyze(SAMPLE_PDF.read_bytes(), SAMPLE_PDF.name)
+        else:
+            st.warning("缺少示例论文，请先运行 `python tests/make_fixture.py` 生成。")

@@ -19,6 +19,10 @@ st.set_page_config(
     page_icon="📄",
     layout="wide",
     initial_sidebar_state="expanded",
+    menu_items={
+        "About": "AI 论文阅读助手：上传 PDF → 生成结构化笔记（摘要/贡献/流程图/公式/实验/审稿）。",
+        "Get Help": "https://github.com/",
+    },
 )
 
 # 初始化会话状态
