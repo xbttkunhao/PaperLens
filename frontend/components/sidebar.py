@@ -21,18 +21,17 @@ def render() -> None:
     with st.sidebar:
         st.header("⚙️ 配置")
 
-        st.subheader("🎨 主题")
+        # 紧凑主题下拉栏
         current_theme = st.session_state.get("theme", styles.DEFAULT_THEME)
         key_to_label = {key: label for key, label in styles.THEME_OPTIONS}
         label_to_key = {label: key for key, label in styles.THEME_OPTIONS}
         labels = list(label_to_key.keys())
         current_label = key_to_label.get(current_theme, key_to_label[styles.DEFAULT_THEME])
-        chosen = st.radio(
-            "界面风格",
+        chosen = st.selectbox(
+            "🎨 主题",
             labels,
             index=labels.index(current_label),
-            label_visibility="collapsed",
-            horizontal=True,
+            help="切换界面风格",
         )
         selected_key = label_to_key[chosen]
         if selected_key != current_theme:

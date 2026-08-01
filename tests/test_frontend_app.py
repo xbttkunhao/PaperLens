@@ -78,6 +78,9 @@ def test_app_initial_load():
     assert at.session_state["paper_analyzed"] is False
     assert len(at.file_uploader) == 1
     assert len(at.checkbox) == 6, "侧边栏应有 6 个分析选项"
+    assert len(at.selectbox) >= 1, "侧边栏应有主题下拉栏"
+    # 主题 hero（HTML 标题）已注入
+    assert any("论文阅读助手" in m.value for m in at.markdown)
 
 
 def test_full_upload_analyze_display_flow(mock_client):
@@ -114,16 +117,16 @@ def test_sidebar_test_connection(mock_client):
 
 
 def test_theme_switch():
-    """侧边栏主题切换：选择新主题 → session_state["theme"] 更新。"""
+    """侧边栏主题下拉切换：选择新主题 → session_state["theme"] 更新。"""
     at = _run_app()
     assert at.session_state["theme"] == "dark", "默认应为 dark 主题"
 
-    assert len(at.radio) >= 1, "侧边栏应有主题 radio"
+    assert len(at.selectbox) >= 1, "侧边栏应有主题下拉栏"
     # 切换到"纯净白"
-    at.radio[0].set_value("☀️ 纯净白").run()
+    at.selectbox[0].set_value("☀️ 极简净白").run()
     assert len(at.exception) == 0
     assert at.session_state["theme"] == "light"
 
-    # 再切换到"科技霓虹"
-    at.radio[0].set_value("💠 科技霓虹").run()
-    assert at.session_state["theme"] == "neon"
+    # 再切换到"终端复古"
+    at.selectbox[0].set_value("💻 终端复古").run()
+    assert at.session_state["theme"] == "terminal"

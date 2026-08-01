@@ -43,10 +43,7 @@ def _upload_and_analyze(file_bytes: bytes, filename: str) -> None:
 
 
 def render() -> None:
-    """渲染上传区域。"""
-    st.title("📄 AI Paper Reading Assistant")
-    st.caption("上传论文 PDF，自动生成结构化笔记：摘要、核心贡献、方法流程图、公式解释、实验结果与审稿问题。")
-
+    """渲染上传区域（标题由主题 hero 提供）。"""
     uploaded_file = st.file_uploader(
         "上传论文 PDF",
         type=["pdf"],
