@@ -10,6 +10,7 @@ DEFAULT_STATE = {
     "deepseek_key": "",
     "claude_key": "",
     "provider": "deepseek",
+    "theme": "dark",
     "model_override": "",
     "analysis_options": {
         "summary": True,

@@ -111,3 +111,19 @@ def test_sidebar_test_connection(mock_client):
     texts = [s.value for s in at.success]
     assert any("后端连接正常" in t for t in texts)
     assert mock_client.health_check.call_count == 1
+
+
+def test_theme_switch():
+    """侧边栏主题切换：选择新主题 → session_state["theme"] 更新。"""
+    at = _run_app()
+    assert at.session_state["theme"] == "dark", "默认应为 dark 主题"
+
+    assert len(at.radio) >= 1, "侧边栏应有主题 radio"
+    # 切换到"纯净白"
+    at.radio[0].set_value("☀️ 纯净白").run()
+    assert len(at.exception) == 0
+    assert at.session_state["theme"] == "light"
+
+    # 再切换到"科技霓虹"
+    at.radio[0].set_value("💠 科技霓虹").run()
+    assert at.session_state["theme"] == "neon"

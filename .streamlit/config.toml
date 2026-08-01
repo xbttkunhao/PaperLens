@@ -1,11 +1,7 @@
-# Streamlit 主题配置
+# Streamlit 配置
+# 主题采用中性基调 —— 实际视觉由 frontend/styles.py 的 5 款动态主题控制
 [theme]
-base = "dark"
-primaryColor = "#FF4B4B"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#262730"
-textColor = "#FAFAFA"
+base = "light"
 
 [server]
-# 允许前端通过 http://localhost 访问
 headless = true

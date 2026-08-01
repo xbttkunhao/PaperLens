@@ -11,6 +11,7 @@
 
 import streamlit as st
 
+from frontend import styles
 from frontend.components import display, progress, sidebar, uploader
 from frontend.utils import session
 
@@ -27,6 +28,9 @@ st.set_page_config(
 
 # 初始化会话状态
 session.init_state()
+
+# 注入当前主题 CSS（根据 session_state["theme"] 切换）
+styles.apply_theme()
 
 # 侧边栏：配置（所有视图共用）
 sidebar.render()

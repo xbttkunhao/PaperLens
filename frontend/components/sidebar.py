@@ -1,7 +1,8 @@
-"""侧边栏组件：API Key 配置、模型选择、分析选项、连接测试。"""
+"""侧边栏组件：API Key 配置、模型选择、分析选项、主题切换、连接测试。"""
 
 import streamlit as st
 
+from frontend import styles
 from frontend.utils.api_client import get_client
 
 # 六类分析任务的选项键名与中文标签（与 backend AnalysisOptions 字段对应）
@@ -20,6 +21,25 @@ def render() -> None:
     with st.sidebar:
         st.header("⚙️ 配置")
 
+        st.subheader("🎨 主题")
+        current_theme = st.session_state.get("theme", styles.DEFAULT_THEME)
+        key_to_label = {key: label for key, label in styles.THEME_OPTIONS}
+        label_to_key = {label: key for key, label in styles.THEME_OPTIONS}
+        labels = list(label_to_key.keys())
+        current_label = key_to_label.get(current_theme, key_to_label[styles.DEFAULT_THEME])
+        chosen = st.radio(
+            "界面风格",
+            labels,
+            index=labels.index(current_label),
+            label_visibility="collapsed",
+            horizontal=True,
+        )
+        selected_key = label_to_key[chosen]
+        if selected_key != current_theme:
+            st.session_state["theme"] = selected_key
+            st.rerun()
+
+        st.divider()
         st.subheader("LLM API Key")
         deepseek_key = st.text_input(
             "DeepSeek API Key",
