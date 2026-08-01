@@ -81,11 +81,14 @@ streamlit run frontend/app.py --server.port 8501     # 前端
 访问 http://localhost:8501 使用。
 
 1. 在侧边栏输入你的 API Key（DeepSeek 或 Claude），点击"🔌 测试连接"
-2. 勾选要生成的分析类型（默认全选）
-3. 上传论文 PDF（或点击"📎 加载示例论文"）
-4. 点击"开始分析"，实时查看进度
-5. 在 5 个 Tab 中查看结果，导出 Markdown / JSON
-6. 点击"🔄 上传新论文"分析下一篇
+2. 在侧边栏"🎨 主题"下拉选择界面风格（5 款可切换）
+3. 勾选要生成的分析类型（默认全选）
+4. **可多选上传多篇论文 PDF**（或点击"📎 加载示例论文"），点击"开始分析"
+5. 概览视图实时查看各篇进度（最多 N 篇并行，默认 3），**先完成的论文可先点"查看结果"**
+6. 在 5 个 Tab 中查看结果（数学公式经 KaTeX 渲染），导出 Markdown / JSON
+7. 点击"🔄 上传新论文"或"← 返回论文列表"继续
+
+> 数学显示：LLM 以 `$...$` 形式输出公式，前端 KaTeX 渲染。若已有分析结果显示为裸符号（旧提示词生成），重新分析即可。
 
 ## ⚙️ 配置参考
 
@@ -98,6 +101,7 @@ streamlit run frontend/app.py --server.port 8501     # 前端
 | `DEFAULT_MODEL` | `deepseek` | 默认 Provider：`deepseek` \| `claude` |
 | `API_PORT` | `8000` | 后端端口 |
 | `MAX_FILE_SIZE_MB` | `50` | 上传 PDF 大小限制 |
+| `MAX_PARALLEL_ANALYSES` | `3` | 同时并行分析的任务数上限（1-5） |
 | `CORS_ORIGINS` | `localhost:8501,...` | 允许的跨域来源（逗号分隔） |
 | `STREAMLIT_PORT` | `8501` | 前端端口 |
 
