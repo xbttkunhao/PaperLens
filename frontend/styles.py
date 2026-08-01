@@ -411,6 +411,14 @@ _SHARED_CSS = """
 [data-testid="stAlert"] {
   color: var(--text) !important;
 }
+
+/* 隐藏右上角 Streamlit 工具栏：Deploy 按钮 + 主菜单（Apache 2.0，隐藏合规） */
+[data-testid="stAppDeployButton"] {
+  display: none !important;
+}
+[data-testid="stMainMenu"] {
+  display: none !important;
+}
 """
 
 
