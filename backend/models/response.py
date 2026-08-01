@@ -1,5 +1,7 @@
 """API 响应模型（Pydantic）。"""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -19,13 +21,52 @@ class TaskResponse(BaseModel):
     status: str
 
 
+# 分析任务状态：pending=已上传未分析 | analyzing=分析中 | complete=完成 | failed=失败
+TaskStatus = Literal["pending", "analyzing", "complete", "failed"]
+
+
 class StatusResponse(BaseModel):
     """分析状态响应。"""
 
     paper_id: str
-    status: str = Field(description="pending | parsing | analyzing | complete | failed")
+    status: TaskStatus = Field(description="pending | analyzing | complete | failed")
     progress: float = Field(default=0.0, ge=0.0, le=1.0)
     message: str = ""
+
+
+class FormulaExplanationResponse(BaseModel):
+    """单个公式解释。"""
+
+    latex: str = ""
+    explanation: str = ""
+    variables: dict[str, str] = Field(default_factory=dict)
+
+
+class ExperimentalResultsResponse(BaseModel):
+    """实验结果总结。"""
+
+    setup: str = ""
+    results: str = ""
+    conclusion: str = ""
+
+
+class AnalysisResultResponse(BaseModel):
+    """论文分析结果（与 engine AnalysisResult.to_dict() 结构一致）。"""
+
+    paper_id: str
+    summary: str = ""
+    core_contributions: list[str] = Field(default_factory=list)
+    method_flowchart: str = ""
+    formula_explanations: list[FormulaExplanationResponse] = Field(default_factory=list)
+    experimental_results: ExperimentalResultsResponse = Field(default_factory=ExperimentalResultsResponse)
+    reviewer_questions: list[str] = Field(default_factory=list)
+
+
+class ErrorResponse(BaseModel):
+    """统一错误响应。"""
+
+    error: str
+    detail: str
 
 
 class DeleteResponse(BaseModel):

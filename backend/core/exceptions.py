@@ -43,8 +43,15 @@ class PaperNotFoundError(AppError):
 class AnalysisError(AppError):
     """分析过程出错。"""
 
-    def __init__(self, message: str = "分析过程出错"):
-        super().__init__(message, code="analysis_error", status_code=500)
+    def __init__(
+        self,
+        message: str = "分析过程出错",
+        *,
+        code: str | None = None,
+        status_code: int | None = None,
+    ):
+        # 缺省时使用类属性默认值（analysis_error / 500）
+        super().__init__(message, code=code, status_code=status_code)
 
 
 class InvalidAPIKeyError(AppError):

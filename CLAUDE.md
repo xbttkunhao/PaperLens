@@ -69,12 +69,12 @@ Frontend (Streamlit :8501) → Backend (FastAPI :8000) → Engine (纯 Python �
 | 1 | 项目基础搭建 | ✅ 已完成（骨架、配置、health check） |
 | 2 | PDF 解析模块 | ✅ 已完成（extractor/structure/formula/chunker + 17 测试） |
 | 3 | LLM 分析引擎 | ✅ 已完成（base/deepseek/claude/prompts/analyzer + 24 测试） |
-| 4 | Backend API | ⏳ 未开始 |
+| 4 | Backend API | ✅ 已完成（services/pdf_service + analysis_service、5 端点、40 测试） |
 | 5 | 前端界面 | ⏳ 未开始 |
 | 6 | 集成测试 | ⏳ 未开始 |
 
 **开发进展见 [开发日志.md](开发日志.md)，每次开发必须同步更新该文档。**
-**Phase 2/3 已实现：`parse_pdf()` → ParsedDocument 与 `analyze_paper()` → AnalysisResult 均可用；marker 为懒加载增强，未安装时用启发式回退。**
+**Phase 2/3/4 已实现：`parse_pdf()` → ParsedDocument、`analyze_paper()` → AnalysisResult、REST API（上传/分析/状态/结果/删除）均可用；marker 为懒加载增强，未安装时用启发式回退。**
 
 ## 关键约定
 
