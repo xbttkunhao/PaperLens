@@ -6,6 +6,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 项目根目录（backend/core/config.py 的上上级）
@@ -36,6 +37,9 @@ class Settings(BaseSettings):
     # 文件限制
     max_file_size_mb: int = 50
     allowed_extensions: list[str] = [".pdf"]
+
+    # 并发控制：同时进行的分析任务数上限（1-5）
+    max_parallel_analyses: int = Field(default=3, ge=1, le=5)
 
     # API 配置
     api_prefix: str = "/api/v1"

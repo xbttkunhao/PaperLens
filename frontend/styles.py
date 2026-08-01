@@ -388,13 +388,39 @@ DEFAULT_THEME = "dark"
 # ---------------------------------------------------------------------------
 # 注入
 # ---------------------------------------------------------------------------
+# 共享补充 CSS：随各主题 CSS 变量自适配，保证上传区/信息框文字在深色主题下可读
+_SHARED_CSS = """
+/* 文件上传区：背景/边框/文字随主题变量 */
+[data-testid="stFileUploaderDropzone"] {
+  background: var(--bg) !important;
+  border: 1.5px dashed var(--border) !important;
+}
+[data-testid="stFileUploaderDropzoneInstructions"] span,
+[data-testid="stFileUploaderDropzoneInstructions"] small,
+[data-testid="stFileUploaderDropzoneFileList"] p {
+  color: var(--text) !important;
+}
+[data-testid="stFileUploaderDropzone"] button {
+  background: var(--accent) !important;
+  color: var(--on-accent) !important;
+  border: none !important;
+  font-weight: 600;
+}
+
+/* 信息框文字颜色兜底（st.info / st.warning / st.error） */
+[data-testid="stAlert"] {
+  color: var(--text) !important;
+}
+"""
+
+
 def build_theme_css(theme_key: str) -> str:
-    """生成指定主题的完整 CSS（内联替换字体族变量）。"""
+    """生成指定主题的完整 CSS（内联替换字体族变量 + 共享补充块）。"""
     theme = THEMES.get(theme_key, THEMES[DEFAULT_THEME])
     css = theme["css"]
     css = css.replace("SANS", FONT_SANS).replace("SERIF", FONT_SERIF).replace("MONO", FONT_MONO)
     css = css.replace("DISPLAY", FONT_DISPLAY)
-    return f"<style>{css}</style>"
+    return f"<style>{css}\n{_SHARED_CSS}</style>"
 
 
 def apply_theme(theme_key: str | None = None) -> None:

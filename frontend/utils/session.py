@@ -1,6 +1,11 @@
 """Session State 管理。
 
 Streamlit 每次交互会重新运行脚本，所有可变状态必须放 session_state。
+
+多论文模型：
+- papers: list[dict] — 已上传/分析中的论文
+  [{paper_id, filename, pages, status, progress, message, result}]
+- active_paper_id: str | None — 当前在结果视图查看的论文 ID
 """
 
 import streamlit as st
@@ -20,12 +25,8 @@ DEFAULT_STATE = {
         "experiments": True,
         "reviewer": True,
     },
-    "uploaded_file": None,
-    "filename": "",
-    "paper_id": None,
-    "analysis_status": None,
-    "analysis_result": None,
-    "paper_analyzed": False,
+    "papers": [],
+    "active_paper_id": None,
 }
 
 
@@ -38,9 +39,21 @@ def init_state() -> None:
 
 def reset_analysis() -> None:
     """重置分析状态（上传新论文时调用），保留 API Key 与 Provider 配置。"""
-    st.session_state["uploaded_file"] = None
-    st.session_state["filename"] = ""
-    st.session_state["paper_id"] = None
-    st.session_state["analysis_status"] = None
-    st.session_state["analysis_result"] = None
-    st.session_state["paper_analyzed"] = False
+    st.session_state["papers"] = []
+    st.session_state["active_paper_id"] = None
+
+
+def get_paper(paper_id: str) -> dict | None:
+    """按 ID 查找论文条目。"""
+    for p in st.session_state.get("papers", []):
+        if p.get("paper_id") == paper_id:
+            return p
+    return None
+
+
+def get_active_paper() -> dict | None:
+    """获取当前在结果视图查看的论文条目。"""
+    pid = st.session_state.get("active_paper_id")
+    if not pid:
+        return None
+    return get_paper(pid)

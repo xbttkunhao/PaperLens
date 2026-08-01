@@ -44,6 +44,20 @@ class AnalysisService:
     def __init__(self) -> None:
         self._parsed: dict[str, ParsedDocument] = {}
         self._tasks: dict[str, _TaskState] = {}
+        # 并发控制信号量（懒创建，绑定当前事件循环；跨循环时重建）
+        self._semaphore: asyncio.Semaphore | None = None
+        self._sem_loop: object | None = None
+
+    # ---- concurrency gate ----
+    def _get_semaphore(self) -> asyncio.Semaphore:
+        """获取绑定当前事件循环的并发信号量（跨循环自动重建）。"""
+        from backend.core.config import get_settings
+
+        loop = asyncio.get_running_loop()
+        if self._semaphore is None or self._sem_loop is not loop:
+            self._semaphore = asyncio.Semaphore(get_settings().max_parallel_analyses)
+            self._sem_loop = loop
+        return self._semaphore
 
     # ---- parsed document cache ----
     def cache_parsed(self, paper_id: str, parsed: ParsedDocument) -> None:
@@ -97,12 +111,14 @@ class AnalysisService:
                     state.message = "PDF 无可提取文本（可能是扫描件），请尝试上传 OCR 版本"
                     return
 
-                result = await analyze_paper(
-                    parsed,
-                    provider,
-                    options=options,
-                    progress_callback=_on_progress,
-                )
+                # 并发门控：限制同时进行的分析任务数（config.max_parallel_analyses）
+                async with self._get_semaphore():
+                    result = await analyze_paper(
+                        parsed,
+                        provider,
+                        options=options,
+                        progress_callback=_on_progress,
+                    )
 
                 # 容错检查：analyze_paper 任务级容错，单个任务失败不抛异常。
                 # 但若所有启用的任务全部失败（如 API Key 无效 / 网络问题），
@@ -170,6 +186,11 @@ class AnalysisService:
         if state is not None and state.task is not None and not state.task.done():
             state.task.cancel()
         self._parsed.pop(paper_id, None)
+
+    def reset_concurrency(self) -> None:
+        """重置并发信号量（测试隔离：切换事件循环时调用）。"""
+        self._semaphore = None
+        self._sem_loop = None
 
     # ---- persistence ----
     @staticmethod

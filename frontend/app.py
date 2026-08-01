@@ -35,12 +35,14 @@ styles.apply_theme()
 # 侧边栏：配置（所有视图共用）
 sidebar.render()
 
-# 主区域：根据状态渲染不同视图
+# 主区域：根据状态渲染不同视图（上传 / 多论文概览 / 单篇结果）
 state = st.session_state
+papers = state.get("papers", [])
+active_paper = session.get_active_paper()
 
-if state.get("paper_analyzed"):
-    display.render(state.get("analysis_result", {}))
-elif state.get("paper_id"):
-    progress.render(state["paper_id"])
+if active_paper is not None:
+    display.render(active_paper.get("result", {}) or {}, active_paper)
+elif papers:
+    progress.render()
 else:
     uploader.render()

@@ -7,11 +7,10 @@ import streamlit as st
 from frontend.utils import session
 
 
-def _build_markdown(result: dict) -> str:
+def _build_markdown(result: dict, filename: str = "论文分析笔记") -> str:
     """将分析结果组装为 Markdown 文本（供导出下载）。"""
     lines: list[str] = []
-    title = st.session_state.get("filename", "论文分析笔记")
-    lines.append(f"# {title}\n")
+    lines.append(f"# {filename}\n")
 
     if result.get("summary"):
         lines.append("## 摘要\n")
@@ -62,20 +61,29 @@ def _build_markdown(result: dict) -> str:
     return "\n".join(lines)
 
 
-def render(result: dict) -> None:
-    """渲染分析结果（Tab 式）。"""
+def render(result: dict, paper: dict | None = None) -> None:
+    """渲染分析结果（Tab 式）。
+
+    Args:
+        result: AnalysisResult dict。
+        paper: 当前论文条目（含 filename 等元数据，来自 session.papers）。
+    """
     if not result:
         st.warning("暂无分析结果")
         return
 
-    # 顶部：元数据 + 导出
+    # 顶部：返回列表 + 元数据 + 导出
+    if paper is not None:
+        if st.button("← 返回论文列表"):
+            st.session_state["active_paper_id"] = None
+            st.rerun()
     st.title("📊 分析结果")
     paper_id = result.get("paper_id", "")
-    filename = st.session_state.get("filename", "")
+    filename = (paper or {}).get("filename", "") or st.session_state.get("filename", "")
     if paper_id:
         st.caption(f"论文：{filename or paper_id} ｜ Paper ID：{paper_id}")
 
-    md_text = _build_markdown(result)
+    md_text = _build_markdown(result, filename or "论文分析笔记")
     st.download_button(
         "📥 导出 Markdown",
         data=md_text.encode("utf-8"),
@@ -106,9 +114,14 @@ def render(result: dict) -> None:
             st.caption("未生成流程图")
         if result.get("formula_explanations"):
             st.markdown("### 关键公式解释")
-            for f in result["formula_explanations"]:
-                with st.expander(f"公式：${f.get('latex', '')}$"):
-                    st.write(f.get("explanation", ""))
+            for i, f in enumerate(result["formula_explanations"], 1):
+                latex_str = f.get("latex", "")
+                with st.expander(f"公式 {i}"):
+                    if latex_str:
+                        st.latex(latex_str)  # 用 KaTeX 渲染公式
+                    explanation = f.get("explanation", "")
+                    if explanation:
+                        st.markdown(explanation)  # 支持内联 $...$ LaTeX
                     variables = f.get("variables") or {}
                     if variables:
                         st.markdown("**变量说明**")

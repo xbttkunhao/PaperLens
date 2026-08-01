@@ -75,7 +75,7 @@ def test_app_initial_load():
     """初始加载：上传视图，无异常。"""
     at = _run_app()
     assert len(at.exception) == 0, f"应用启动异常：{at.exception}"
-    assert at.session_state["paper_analyzed"] is False
+    assert at.session_state["papers"] == []
     assert len(at.file_uploader) == 1
     assert len(at.checkbox) == 6, "侧边栏应有 6 个分析选项"
     assert len(at.selectbox) >= 1, "侧边栏应有主题下拉栏"
@@ -84,22 +84,28 @@ def test_app_initial_load():
 
 
 def test_full_upload_analyze_display_flow(mock_client):
-    """完整流程：上传 → 点击开始分析 → 迁移到结果展示视图。"""
+    """完整流程：上传 → 开始分析 → 概览轮询 → 查看结果 → 结果视图。"""
     at = _run_app()
 
     # 1. 上传文件（AppTest upload(value, content)：value=文件名, content=字节）
     at.file_uploader[0].upload("a.pdf", b"%PDF-1.4 fake pdf content").run()
-    assert at.session_state["uploaded_file"] is not None
     assert mock_client.upload_pdf.call_count == 0, "上传后不应立即调用后端上传"
 
     # 2. 点击"开始分析"
-    _click_button_by_label(at, "开始分析")
+    _click_button_by_label(at, "🚀 开始分析")
 
-    # 3. 迁移到结果展示视图（mock 分析立即完成）
-    assert at.session_state["paper_analyzed"] is True
-    assert at.session_state["analysis_result"]["summary"] == MOCK_RESULT["summary"]
+    # 3. 概览视图：papers 已填充，mock 状态立即 complete
+    assert len(at.exception) == 0, f"流程异常：{at.exception}"
+    papers = at.session_state["papers"]
+    assert len(papers) == 1, f"应有 1 篇论文，实际 {len(papers)}"
+    assert papers[0]["status"] == "complete", f"mock 应立即完成，实际 {papers[0]['status']}"
     assert mock_client.upload_pdf.call_count == 1
     assert mock_client.start_analysis.call_count == 1
+
+    # 4. 点击"查看结果" → 结果视图
+    _click_button_by_label(at, "📊 查看结果")
+    assert at.session_state["active_paper_id"] == "p123"
+    assert mock_client.get_analysis_result.call_count == 1
 
     # 结果视图应展示摘要
     texts = [t.value for t in at.markdown]

@@ -50,6 +50,7 @@ def _clean_service_state(tmp_path, monkeypatch):
     yield
     svc._tasks.clear()
     svc._parsed.clear()
+    svc.reset_concurrency()
 
 
 @pytest.fixture
@@ -306,6 +307,75 @@ def test_invalid_api_key(client, sample_pdf_path, monkeypatch):
     resp = _start_analysis(client, data["paper_id"])
     assert resp.status_code == 401
     assert resp.json()["error"] == "invalid_api_key"
+
+
+async def test_concurrency_limit():
+    """并发分析受 semaphore 限制：5 个任务同时触发，最大并行 ≤ 3（默认）。"""
+    from backend.core.config import get_settings
+    from backend.services.analysis_service import get_analysis_service
+    from engine.pdf_parser.extractor import ParsedDocument
+
+    # 显式确认并发上限为 3
+    assert get_settings().max_parallel_analyses == 3
+
+    svc = get_analysis_service()
+    svc.reset_concurrency()  # 用新设置重建信号量
+
+    # 共享的并发计数器
+    tracker = {"active": 0, "max": 0}
+
+    class SlowProvider:
+        """每次 generate 模拟 LLM 调用（sleep），并统计并发数。"""
+
+        model_name = "slow-mock"
+        max_context_tokens = 64000
+
+        async def generate(self, prompt, system_prompt="", **kwargs):
+            tracker["active"] += 1
+            tracker["max"] = max(tracker["max"], tracker["active"])
+            await asyncio.sleep(0.05)
+            tracker["active"] -= 1
+            return '{"summary": "ok"}'
+
+        def count_tokens(self, text):
+            return max(1, len(text) // 4)
+
+    provider = SlowProvider()
+
+    # 仅启用摘要任务，便于精确统计并发（每个分析 1 次 generate）
+    one_task = {
+        "summary": True,
+        "contributions": False,
+        "method": False,
+        "formulas": False,
+        "experiments": False,
+        "reviewer": False,
+    }
+
+    # 触发 5 个分析
+    paper_ids = []
+    for i in range(5):
+        pid = f"conc-{i}"
+        doc = ParsedDocument(paper_id=pid, full_text="这是一篇用于并发测试的论文全文。")
+        svc.cache_parsed(pid, doc)
+        paper_ids.append(pid)
+        await svc.start_analysis(pid, provider, options=one_task)
+
+    # 等待全部完成
+    for pid in paper_ids:
+        for _ in range(500):
+            status = svc.get_status(pid)
+            if status.status in ("complete", "failed"):
+                break
+            await asyncio.sleep(0.01)
+        assert svc.get_status(pid).status == "complete", f"{pid} 分析未完成"
+
+    assert tracker["max"] <= 3, (
+        f"最大并行 {tracker['max']} 应 ≤ 3（max_parallel_analyses）"
+    )
+    assert tracker["max"] >= 2, (
+        f"应观察到并行（max={tracker['max']}），信号量可能未生效"
+    )
 
 
 async def test_analysis_empty_text_detection():

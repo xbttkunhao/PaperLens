@@ -594,19 +594,26 @@ async def analyze_paper(
         # 全部任务被关闭或被禁用，直接返回空结果
         return result
 
+    # 完成计数器（用可变容器以便在嵌套函数中递增）。
+    # 进度必须单调递增：任务经 asyncio.gather 并行执行，完成顺序不保证，
+    # 若按任务索引计算进度会前后跳动，故以"已完成任务数"为进度基准。
+    completed: list[int] = [0]
+
     async def _run(key: str, i: int, coro: Any) -> None:
         label = _STAGE_LABELS.get(key, key)
-        await _notify_progress(progress_callback, key, i / n, f"开始分析：{label}")
+        await _notify_progress(progress_callback, key, completed[0] / n, f"开始分析：{label}")
         try:
             output = await coro
             result.raw_responses[key] = output.raw
             _apply_result(result, key, output.value)
-            await _notify_progress(progress_callback, key, (i + 1) / n, f"完成分析：{label}")
+            completed[0] += 1
+            await _notify_progress(progress_callback, key, completed[0] / n, f"完成分析：{label}")
         except Exception as e:  # noqa: BLE001 - 单任务失败不阻塞整体
             err = f"{type(e).__name__}: {e}"
             result.raw_responses[f"{key}_error"] = err
             _apply_result(result, key, _default_value(key))
-            await _notify_progress(progress_callback, key, (i + 1) / n, f"分析失败：{label}（{err}）")
+            completed[0] += 1
+            await _notify_progress(progress_callback, key, completed[0] / n, f"分析失败：{label}（{err}）")
 
     await asyncio.gather(*(_run(k, i, c) for k, i, c in runners))
     return result
