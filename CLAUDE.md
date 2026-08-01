@@ -37,7 +37,7 @@ Frontend (Streamlit :8501) → Backend (FastAPI :8000) → Engine (纯 Python �
 
 - **`engine/`** — 核心引擎，纯 Python、无 Web 依赖。**这是项目的核心资产**，可独立测试、可被任何前端复用。
   - `pdf_parser/` — PDF 解析（pymupdf + marker）。公开 API：`parse_pdf() -> ParsedDocument`
-  - `llm/` — LLM 分析编排。公开 API：`analyze_paper() -> AnalysisResult`
+  - `llm/` — LLM 分析编排。公开 API：`analyze_paper() -> AnalysisResult`；Provider 工厂：`create_provider("deepseek"|"claude", api_key)`
 - **`backend/`** — FastAPI 薄路由层，验证输入、委托 engine、返回结构化 JSON。前缀 `/api/v1`。
 - **`frontend/`** — Streamlit 应用，通过 `frontend/utils/api_client.py` 与后端通信。
 
@@ -68,13 +68,13 @@ Frontend (Streamlit :8501) → Backend (FastAPI :8000) → Engine (纯 Python �
 |------|------|------|
 | 1 | 项目基础搭建 | ✅ 已完成（骨架、配置、health check） |
 | 2 | PDF 解析模块 | ✅ 已完成（extractor/structure/formula/chunker + 17 测试） |
-| 3 | LLM 分析引擎 | ⏳ 未开始 |
+| 3 | LLM 分析引擎 | ✅ 已完成（base/deepseek/claude/prompts/analyzer + 24 测试） |
 | 4 | Backend API | ⏳ 未开始 |
 | 5 | 前端界面 | ⏳ 未开始 |
 | 6 | 集成测试 | ⏳ 未开始 |
 
 **开发进展见 [开发日志.md](开发日志.md)，每次开发必须同步更新该文档。**
-**Phase 2 已实现：`parse_pdf()` → ParsedDocument 流水线可用；marker 为懒加载增强，未安装时用启发式回退。**
+**Phase 2/3 已实现：`parse_pdf()` → ParsedDocument 与 `analyze_paper()` → AnalysisResult 均可用；marker 为懒加载增强，未安装时用启发式回退。**
 
 ## 关键约定
 
