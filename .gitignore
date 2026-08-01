@@ -1,3 +1,11 @@
+# ============================================================
+# .gitignore — 开源发布安全版
+#
+# 目标：仓库里提交的是给用户使用的安全版本。以下内容一律
+# 不入库：真实论文/分析结果、用户配置（含 API Key）、日志、
+# 测试产物、密钥文件。本地开发不受影响（仅 git 忽略）。
+# ============================================================
+
 # --- Python ---
 __pycache__/
 *.py[cod]
@@ -20,15 +28,16 @@ wheels/
 .installed.cfg
 *.egg
 
-# --- 环境与虚拟环境 ---
+# --- 环境与虚拟环境（.env.example 是模板，保留） ---
 .env
-.env.local
+.env.*
+!.env.example
 .venv/
 venv/
 env/
 ENV/
 
-# --- IDE / 编辑器 ---
+# --- IDE / 编辑器（本机配置不入库） ---
 .idea/
 .vscode/
 *.swp
@@ -36,27 +45,61 @@ ENV/
 *~
 .DS_Store
 
-# --- 运行时数据（保持目录但忽略内容） ---
+# --- AI 助手本机配置（会话记录/权限等，不入库） ---
+.claude/
+.claude-code/
+
+# --- 密钥与凭据（通用模式，防未来误提交） ---
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials*
+secrets*
+token*
+id_rsa
+id_ed25519
+*.npmrc
+.netrc
+
+# --- Streamlit 敏感配置 ---
+.streamlit/secrets.toml
+
+# --- 运行时数据（保持目录但忽略内容，只保留 .gitkeep） ---
+# 用户上传的论文（可能含未发表/受版权保护内容）
 data/uploads/*
+# 分析结果（含 LLM 原始返回与论文全文摘要）
 data/outputs/*
+# 测试 fixture（由 tests/make_fixture.py 生成，不随仓库分发）
 data/fixtures/*
 !data/uploads/.gitkeep
 !data/outputs/.gitkeep
 !data/fixtures/.gitkeep
+# 用户本地配置（含明文 API Key，绝不入库）
+data/user_config.json
 
 # --- 日志文件 ---
 logs/
 *.log
 
-# --- 日志与缓存 ---
-*.log
+# --- 测试与覆盖率产物 ---
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 htmlcov/
 .coverage
 .coverage.*
+coverage.xml
+tests/.artifacts/
 
 # --- 依赖锁定文件（可选） ---
 # pdm.lock
 # poetry.lock
+
+# --- 内部开发文档（本地需求/规划，不随开源版分发） ---
+# 根目录除 README.md / CLAUDE.md 外的所有 md 均为内部开发文档
+/*.md
+!/README.md
+!/CLAUDE.md

@@ -23,7 +23,7 @@ AI 论文阅读助手：上传论文 PDF → 自动生成结构化笔记 → 提
 |----|------|
 | 后端 | Python + FastAPI |
 | PDF 解析 | pymupdf + marker |
-| LLM | DeepSeek API / Claude API |
+| LLM | 8 家 Provider（DeepSeek / OpenAI / Claude / Kimi / 智谱 / 通义千问 / Groq / Ollama） |
 | 前端 | Streamlit |
 
 ```
@@ -80,9 +80,9 @@ streamlit run frontend/app.py --server.port 8501     # 前端
 
 访问 http://localhost:8501 使用。
 
-1. 在侧边栏输入你的 API Key（DeepSeek 或 Claude），点击"🔌 测试连接"
-2. 在侧边栏"🎨 主题"下拉选择界面风格（5 款可切换）
-3. 勾选要生成的分析类型（默认全选）
+1. 在侧边栏选择 **Provider**（DeepSeek / OpenAI / Claude / Kimi / 智谱 / 通义千问 / Groq / Ollama），输入对应 API Key，点击"🔌 测试连接"
+2. 在"🎨 主题"下拉选择界面风格（5 款可切换）
+3. 选择**模型**（Provider 预设列表，可"✨ 自定义..."手动输入），勾选要生成的分析类型（默认全选）
 4. **可多选上传多篇论文 PDF**（或点击"📎 加载示例论文"），点击"开始分析"
 5. 概览视图实时查看各篇进度（最多 N 篇并行，默认 3），**先完成的论文可先点"查看结果"**
 6. 在 5 个 Tab 中查看结果（数学公式经 KaTeX 渲染），导出 Markdown / JSON
@@ -97,15 +97,35 @@ streamlit run frontend/app.py --server.port 8501     # 前端
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
 | `DEEPSEEK_API_KEY` | 空 | DeepSeek API Key（也可在前端输入） |
+| `OPENAI_API_KEY` | 空 | OpenAI API Key（也可在前端输入） |
 | `ANTHROPIC_API_KEY` | 空 | Claude API Key（也可在前端输入） |
-| `DEFAULT_MODEL` | `deepseek` | 默认 Provider：`deepseek` \| `claude` |
+| `MOONSHOT_API_KEY` | 空 | Kimi API Key（也可在前端输入） |
+| `ZHIPU_API_KEY` | 空 | 智谱 API Key（也可在前端输入） |
+| `DASHSCOPE_API_KEY` | 空 | 通义千问 API Key（也可在前端输入） |
+| `GROQ_API_KEY` | 空 | Groq API Key（也可在前端输入） |
+| `DEFAULT_MODEL` | `deepseek` | 默认 Provider |
 | `API_PORT` | `8000` | 后端端口 |
 | `MAX_FILE_SIZE_MB` | `50` | 上传 PDF 大小限制 |
 | `MAX_PARALLEL_ANALYSES` | `3` | 同时并行分析的任务数上限（1-5） |
 | `CORS_ORIGINS` | `localhost:8501,...` | 允许的跨域来源（逗号分隔） |
 | `STREAMLIT_PORT` | `8501` | 前端端口 |
 
-> **API Key 不存储**：Key 通过前端请求体传给后端，不落盘。侧边栏输入后可点击"测试连接"验证连通性。
+### 支持的 LLM Provider
+
+| Provider | 说明 | 默认模型 |
+|----------|------|---------|
+| DeepSeek | 国产推理模型 | `deepseek-v4-flash` |
+| OpenAI | GPT 系列 | `gpt-5.4-mini` |
+| Claude | Anthropic 系列 | `claude-sonnet-5` |
+| Kimi（月之暗面） | 长上下文 | `kimi-k2.6` |
+| 智谱 GLM | 含免费 Flash 模型 | `GLM-4.7-Flash` |
+| 通义千问 | 阿里百炼 | `qwen3.6-plus` |
+| Groq | 极速推理（Llama/Qwen 等开源模型） | `llama-3.1-8b-instant` |
+| Ollama（本地） | 本地运行开源模型，免 API Key | `llama3.1:8b` |
+
+模型下拉栏内置各 Provider 常见模型，选项更新不及时可选择"✨ 自定义..."手动输入模型 ID。
+
+> **API Key 安全**：Key 通过前端请求体传给后端，不写入分析结果。前端会将侧边栏配置（含 API Key）保存在本地 `data/user_config.json` 以便下次打开自动加载——该文件已 gitignore，**不会进入 Git 仓库**，但属于明文存储，请勿分享该文件；换环境使用删除即可。
 
 ## 🔌 REST API
 
@@ -196,8 +216,6 @@ streamlit run frontend/app.py --server.port 8501
 
 ## 📋 开发规划
 
-阶段式开发规划见 [项目开发规划.md](项目开发规划.md)。
-
 | 阶段 | 内容 | 预计时间 | 状态 |
 |------|------|---------|------|
 | 1 | 项目基础搭建 | 第 1-2 天 | ✅ |
@@ -216,8 +234,9 @@ streamlit run frontend/app.py --server.port 8501
 
 ## 🔒 隐私
 
-- 本项目本地运行，API Key 由用户自带，不存储
-- 论文文件仅保存在本地 `data/` 目录
+- 本项目本地运行，API Key 由用户自带，仅保存在本地 `data/user_config.json`（已 gitignore，不入库）
+- 论文文件与分析结果仅保存在本地 `data/` 目录（已 gitignore，不入库）
+- `data/`、`logs/` 均已被 Git 忽略：clone 仓库不会包含任何用户数据
 
 ## 📄 许可证
 

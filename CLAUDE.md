@@ -4,10 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 新会话快速上手（先读这里）
 
-1. **先读 [开发日志.md](开发日志.md)** 了解最新进展（最近的补充功能与修复）。
+1. **先读本地文件 `开发日志.md`** 了解最新进展（最近的补充功能与修复）。注：`开发日志.md` 等内部开发文档仅存在于本地，不随开源仓库分发。
 2. 再读本文件了解项目约定。
-3. 当前状态：**Phase 1-6（MVP）已全部完成**，另有 7 项补充功能（主题/多 PDF/日志/数学修复等，见下）。
-4. **测试 80 个全部通过**（`pytest`）。
+3. 当前状态：**Phase 1-6（MVP）已全部完成**，另有补充功能（主题/多 PDF/日志/数学修复/原文引用等，见下）。
+4. **测试 100 个全部通过**（`pytest`）。
 
 ---
 
@@ -71,14 +71,14 @@ Frontend (Streamlit :8501) → Backend (FastAPI :8000) → Engine (纯 Python �
    - 遇到的问题与解决方案
    - 下一步计划
 2. **文档时机**：开发完成时立即写入，不拖延；文档与代码同时提交到 git。
-3. **更新规划文档**：涉及架构变化时，同步更新 [项目文件结构与开发顺序.md](项目文件结构与开发顺序.md) 和 [项目开发规划.md](项目开发规划.md) 的相关章节。
+3. **更新规划文档**：涉及架构变化时，同步更新本地文件 `项目文件结构与开发顺序.md` 和 `项目开发规划.md` 的相关章节（这两个文件为本地开发文档，不随仓库分发）。
 4. **文档语言**：使用中文，结构清晰（Markdown 标题/列表/表格）。
 
 > 任何新的 Claude Code 会话接手开发时，应先读 `开发日志.md` 了解最新进展，再读 CLAUDE.md 了解项目约定。
 
 ## 阶段开发状态
 
-项目按 [项目开发规划.md](项目开发规划.md) 分 6 阶段开发（MVP 已交付）：
+项目按本地规划文档 `项目开发规划.md` 分 6 阶段开发（MVP 已交付）：
 
 | 阶段 | 内容 | 状态 |
 |------|------|------|
@@ -95,6 +95,11 @@ Frontend (Streamlit :8501) → Backend (FastAPI :8000) → Engine (纯 Python �
 
 | 功能 | 说明 | 关键文件 |
 |------|------|---------|
+| 8 家 LLM Provider | DeepSeek/OpenAI/Claude/Kimi/智谱/通义/Groq/Ollama 注册表驱动，OpenAI 兼容类一实现全覆盖；前端 Key 折叠 + 模型下拉（含自定义） | `engine/llm/provider_config.py`、`openai_compatible.py`、`sidebar.py` |
+| 数学渲染全覆盖 | 所有文本段落自动包裹裸数学（LaTeX 命令/希腊字母）为 `$...$`；导出 Markdown 同为 `$...$` 格式 | `text_utils.py`（`ensure_latex_math`）、`display.py` |
+| 原文引用 | 摘要/贡献带原文出处（expander 展开原文句子 + 页码），LLM 输出 quote → 后处理匹配定位页码；`[§N]` 段落标记精确定位 | `analyzer.py`（SourceRef/_fill_pages）、`prompts.py`、`display.py` |
+| 隐藏 Streamlit 元素 | 隐藏复制按钮/toast/装饰条/Running 指示器/页脚，页面无任何 Streamlit 提示与引导 | `styles.py` `_SHARED_CSS` |
+| 配置记忆 | 主题/Provider/模型/API Key/分析选项 本地持久化（`data/user_config.json`，已 gitignore），启动自动加载，变化自动保存 | `frontend/utils/config_store.py` |
 | 5 款主题 | 完全独立排版（极简/玻璃/纸墨/终端/杂志），侧边栏下拉切换 | `frontend/styles.py` |
 | 多 PDF 并行 | 多选上传，后端信号量限并发（`max_parallel_analyses` 默认 3，1-5），先完成先看 | `analysis_service.py`、`progress.py` |
 | 进度条单调 | 修复并行任务进度跳动 | `engine/llm/analyzer.py` |
@@ -104,7 +109,7 @@ Frontend (Streamlit :8501) → Backend (FastAPI :8000) → Engine (纯 Python �
 | 按钮防重 | "开始分析"点击后禁用 + spinner | `uploader.py`、`session.py` |
 | 隐藏 Streamlit 工具栏 | 隐藏右上角 Deploy/主菜单 | `styles.py` |
 
-**当前测试总数：80 passed。**
+**当前测试总数：103 passed。**
 
 ## 关键约定
 
@@ -131,7 +136,12 @@ Frontend (Streamlit :8501) → Backend (FastAPI :8000) → Engine (纯 Python �
 
 ## 已知的坑（开发时注意）
 
-1. **`asyncio.Semaphore` 绑定事件循环**：测试中每个 TestClient 是新 loop。`analysis_service._get_semaphore()` 检测 loop 变化自动重建；`_clean_service_state` fixture 会调 `reset_concurrency()`。
+1. **Provider 状态约定**：session_state 用 `provider`（名字）+ `model`（模型名）+ `api_keys`（dict，provider 名 → Key）；**旧键 `deepseek_key`/`claude_key`/`model_override` 已废弃**，迁移逻辑在 `session._migrate_legacy_state`（勿删除）。新增 Provider 只需在 `engine/llm/provider_config.py` 加一条配置；Provider 切换时前端会重置 model 为默认值。
+2. **`ensure_latex_math` 包裹规则**：渲染时自动包裹裸数学（LaTeX 命令/希腊字母）为 `$...$`；token 边界为空白/中文/标点，纯 ASCII 表达式（如 `Tc=107 K`）不包裹——由 Prompt 的 `$...$` 要求兜底。**改动 prompt 措辞时避免引入 `"公式"` 字样**（测试 Mock 关键词子串匹配会错配）。
+2. **LLM JSON 反斜杠未转义**：`parse_json_response` 已修复 `\Delta` 类未转义反斜杠 + `ast.literal_eval` 单引号兜底；新增候选优先级在尾随逗号之后。
+3. **原文引用页码是近似值**：`full_text` 无分页符，`_match_page` 按字符比例均分估算页码（"大致位置"级别）；`[§N]` 段落标记（LLM 在 quote 前缀）可精确取 chunk 的 `page_start`。旧分析结果无 evidence 字段，前端不渲染 expander。
+2. **`EXPERIMENTS_PROMPT` 曾是 CS 领域专用**：已通用化，但注意论文为非 CS 学科时 LLM 可能返回空字段——现在会打 `logger.warning`（含原始返回），前端提示查看「原始数据」Tab 的 `raw_responses`。
+3. **`asyncio.Semaphore` 绑定事件循环**：测试中每个 TestClient 是新 loop。`analysis_service._get_semaphore()` 检测 loop 变化自动重建；`_clean_service_state` fixture 会调 `reset_concurrency()`。
 2. **Streamlit 脚本惰性执行**：前端 `setup_logging` 在浏览器打开页面时才生效，`logs/frontend.log` 不会在启动时立即出现——正常。
 3. **`options` 合并**：`analyze_paper` 的 options 是"默认全 True + 覆盖"，只传 `{"summary": True}` 不会关闭其他任务（测试并发时需显式把其余设 False）。
 4. **组件里 `from X import get_client`**：引用绑定在组件模块命名空间，AppTest 测试需逐一 patch 各组件模块的引用，而非 patch api_client 模块本身。
