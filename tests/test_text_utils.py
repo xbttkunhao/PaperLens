@@ -1,8 +1,8 @@
-"""文本工具测试：parse_json_response 三级容错解析。"""
+"""文本工具测试：parse_json_response 三级容错 + Mermaid 清洗。"""
 
 import pytest
 
-from engine.utils.text_utils import parse_json_response
+from engine.utils.text_utils import parse_json_response, sanitize_mermaid
 
 
 # ---------------------------------------------------------------------------
@@ -80,3 +80,48 @@ def test_parse_returns_none_for_non_dict_json():
     """JSON 但不是 dict（如数组）→ None。"""
     assert parse_json_response("[1, 2, 3]") is None
     assert parse_json_response('"str"') is None
+
+
+# ---------------------------------------------------------------------------
+# sanitize_mermaid
+# ---------------------------------------------------------------------------
+def test_mermaid_plain_unchanged():
+    """无特殊字符的标签不改动。"""
+    src = "graph TD; A[输入] --> B[处理] --> C[输出]"
+    assert sanitize_mermaid(src) == src
+
+
+def test_mermaid_label_with_parentheses_quoted():
+    """标签含括号 → 加双引号（复现用户报错场景）。"""
+    src = "J --> K[引入外层间跳跃too(k) = too0 + too1(co2)]"
+    out = sanitize_mermaid(src)
+    assert 'K["引入外层间跳跃too(k) = too0 + too1(co2)"]' in out
+
+
+def test_mermaid_label_with_semicolon_quoted():
+    """标签含分号 → 加双引号。"""
+    src = "A[计算 x;y] --> B"
+    out = sanitize_mermaid(src)
+    assert 'A["计算 x;y"]' in out
+
+
+def test_mermaid_node_shapes_untouched():
+    """节点形状语法（[(数据库)] / {决策} / ([圆角])）不改动。"""
+    src = "A[(数据库)] --> B{是否完成} --> C([结果])"
+    out = sanitize_mermaid(src)
+    # 形状语法保持原样
+    assert "A[(数据库)]" in out
+    assert "B{是否完成}" in out
+    assert "C([结果])" in out
+
+
+def test_mermaid_already_quoted_unchanged():
+    """已加引号的标签不改动。"""
+    src = 'A["已经引用(ok)"] --> B'
+    assert sanitize_mermaid(src) == src
+
+
+def test_mermaid_empty():
+    """空文本返回空。"""
+    assert sanitize_mermaid("") == ""
+    assert sanitize_mermaid(None) == ""

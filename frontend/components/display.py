@@ -109,7 +109,10 @@ def render(result: dict, paper: dict | None = None) -> None:
     with tabs[1]:
         if result.get("method_flowchart"):
             st.markdown("### 方法流程图")
-            st.markdown(f"```mermaid\n{result['method_flowchart']}\n```")
+            from engine.utils.text_utils import sanitize_mermaid
+
+            flowchart = sanitize_mermaid(result["method_flowchart"])
+            st.markdown(f"```mermaid\n{flowchart}\n```")
         else:
             st.caption("未生成流程图")
         if result.get("formula_explanations"):

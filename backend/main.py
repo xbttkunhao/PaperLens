@@ -11,6 +11,7 @@
     uvicorn backend.main:app --reload --port 8000
 """
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -20,6 +21,12 @@ from fastapi.responses import JSONResponse
 from backend.api.router import api_router
 from backend.core.config import get_settings
 from backend.core.exceptions import AppError
+from engine.utils.logging import setup_logging
+
+logger = logging.getLogger(__name__)
+
+# 后端日志（文件 + 控制台，幂等）
+setup_logging("logs/app.log")
 
 
 def create_app() -> FastAPI:

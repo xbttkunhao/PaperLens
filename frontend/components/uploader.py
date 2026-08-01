@@ -70,6 +70,14 @@ def render() -> None:
     """渲染上传区域（标题由主题 hero 提供）。"""
     st.markdown("**选择一篇或多篇论文 PDF，上传后自动并行分析。**")
 
+    # 处理中标志：禁用按钮防止重复点击
+    processing = st.session_state.get("processing", False)
+
+    if processing:
+        with st.spinner("正在上传并分析，请稍候..."):
+            st.caption("⏳ 正在处理中，请勿重复操作")
+        return
+
     uploaded_files = st.file_uploader(
         "上传论文 PDF（可多选）",
         type=["pdf"],
@@ -80,22 +88,38 @@ def render() -> None:
     if uploaded_files:
         st.info(f"📎 已选择 {len(uploaded_files)} 个文件")
 
-        if st.button("🚀 开始分析", type="primary", use_container_width=True):
-            files = [(f.getvalue(), f.name) for f in uploaded_files]
-            papers = _upload_and_start(files)
+        if st.button(
+            "🚀 开始分析",
+            type="primary",
+            use_container_width=True,
+            disabled=processing,
+        ):
+            st.session_state["processing"] = True
+            with st.spinner("正在上传并分析，请稍候..."):
+                files = [(f.getvalue(), f.name) for f in uploaded_files]
+                papers = _upload_and_start(files)
             st.session_state["papers"] = papers
             st.session_state["active_paper_id"] = None
+            st.session_state["processing"] = False
             if papers:
                 st.rerun()
 
     # 示例论文入口
     st.divider()
-    if st.button("📎 加载示例论文", use_container_width=True):
-        if SAMPLE_PDF.exists():
-            papers = _upload_and_start([(SAMPLE_PDF.read_bytes(), SAMPLE_PDF.name)])
-            st.session_state["papers"] = papers
-            st.session_state["active_paper_id"] = None
-            if papers:
-                st.rerun()
-        else:
-            st.warning("缺少示例论文，请先运行 `python tests/make_fixture.py` 生成。")
+    if st.button(
+        "📎 加载示例论文",
+        use_container_width=True,
+        disabled=processing,
+    ):
+        st.session_state["processing"] = True
+        with st.spinner("正在上传并分析，请稍候..."):
+            if SAMPLE_PDF.exists():
+                papers = _upload_and_start([(SAMPLE_PDF.read_bytes(), SAMPLE_PDF.name)])
+                st.session_state["papers"] = papers
+                st.session_state["active_paper_id"] = None
+                st.session_state["processing"] = False
+                if papers:
+                    st.rerun()
+            else:
+                st.session_state["processing"] = False
+                st.warning("缺少示例论文，请先运行 `python tests/make_fixture.py` 生成。")

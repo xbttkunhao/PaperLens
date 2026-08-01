@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,6 +24,8 @@ from backend.core.config import get_settings
 from backend.core.exceptions import AnalysisError, PaperNotFoundError
 from backend.models.response import StatusResponse, TaskResponse
 from engine.pdf_parser.extractor import ParsedDocument
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -103,12 +106,15 @@ class AnalysisService:
             try:
                 from engine.llm import analyze_paper
 
+                logger.info("分析任务开始: paper=%s provider=%s options=%s", paper_id, provider.model_name, options)
+
                 # 空文本检测：无可提取文本（如扫描件）时直接标记失败，避免空 prompt 调 LLM
                 full_text = getattr(parsed, "full_text", "") or ""
                 if not full_text.strip():
                     state.status = "failed"
                     state.error = "PDF 无可提取文本"
                     state.message = "PDF 无可提取文本（可能是扫描件），请尝试上传 OCR 版本"
+                    logger.warning("分析失败(空文本): paper=%s", paper_id)
                     return
 
                 # 并发门控：限制同时进行的分析任务数（config.max_parallel_analyses）
@@ -131,6 +137,7 @@ class AnalysisService:
                     state.status = "failed"
                     state.error = f"全部分析任务失败：{first_err}"
                     state.message = f"分析失败：{first_err}"
+                    logger.error("分析失败(全任务): paper=%s err=%s", paper_id, first_err)
                     return
 
                 state.status = "complete"
@@ -138,6 +145,7 @@ class AnalysisService:
                 state.message = "分析完成"
                 state.result = result
                 self._save_result_to_disk(paper_id, result)
+                logger.info("分析完成: paper=%s", paper_id)
             except asyncio.CancelledError:
                 state.status = "failed"
                 state.error = "任务已被取消"
@@ -146,6 +154,7 @@ class AnalysisService:
                 state.status = "failed"
                 state.error = f"{type(exc).__name__}: {exc}"
                 state.message = f"分析失败：{exc}"
+                logger.exception("分析任务异常: paper=%s", paper_id)
 
         state.task = asyncio.create_task(_run_analysis())
 

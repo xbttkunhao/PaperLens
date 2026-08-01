@@ -27,6 +27,7 @@ DEFAULT_STATE = {
     },
     "papers": [],
     "active_paper_id": None,
+    "processing": False,  # 上传/分析处理中标志（防重复点击）
 }
 
 
@@ -41,6 +42,7 @@ def reset_analysis() -> None:
     """重置分析状态（上传新论文时调用），保留 API Key 与 Provider 配置。"""
     st.session_state["papers"] = []
     st.session_state["active_paper_id"] = None
+    st.session_state["processing"] = False
 
 
 def get_paper(paper_id: str) -> dict | None:

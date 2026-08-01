@@ -44,6 +44,10 @@ data/fixtures/*
 !data/outputs/.gitkeep
 !data/fixtures/.gitkeep
 
+# --- 日志文件 ---
+logs/
+*.log
+
 # --- 日志与缓存 ---
 *.log
 .pytest_cache/

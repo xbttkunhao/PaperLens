@@ -11,9 +11,13 @@
 
 import streamlit as st
 
+from engine.utils.logging import setup_logging
 from frontend import styles
 from frontend.components import display, progress, sidebar, uploader
 from frontend.utils import session
+
+# 前端日志（文件 + 控制台，幂等）
+setup_logging("logs/frontend.log")
 
 st.set_page_config(
     page_title="AI Paper Reading Assistant",

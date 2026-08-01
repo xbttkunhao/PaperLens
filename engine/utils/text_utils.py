@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
+
+logger = logging.getLogger(__name__)
 
 
 def normalize_whitespace(text: str) -> str:
@@ -91,3 +94,39 @@ def truncate_text(text: str, max_chars: int = 12000) -> str:
     if len(text) <= max_chars:
         return text
     return text[:max_chars] + "\n...[截断]..."
+
+
+# Mermaid 节点标签中需要加引号才能安全解析的特殊字符
+_MERMAID_SPECIAL = re.compile(r"[(){};]")
+
+
+def sanitize_mermaid(text: str) -> str:
+    """修复 LLM 生成的 Mermaid 流程图常见语法问题。
+
+    问题：节点标签含未加引号的特殊字符（如括号 `too(k) = ...`）时，
+    Mermaid 解析器会报 "Parse error ... got 'PS'" 之类错误。
+
+    处理：对 `节点[标签]` 中、且标签含特殊字符（且非节点形状语法如
+    `[(数据库)]` / `{判断}`）的标签，用双引号包裹：
+        K[引入外层间跳跃too(k) = too0]  ->  K["引入外层间跳跃too(k) = too0"]
+
+    Args:
+        text: 原始 Mermaid 流程图文本。
+
+    Returns:
+        清洗后的 Mermaid 文本；无法解析时保持原样。
+    """
+    if not text:
+        return ""
+
+    def _fix(m: re.Match) -> str:
+        label = m.group(1).strip()
+        # 空标签、已加引号、或节点形状语法（[(...] / {[...] 等）→ 不改动
+        if not label or label.startswith(('"', "'", "(", "{", "[", "/")):
+            return m.group(0)
+        if _MERMAID_SPECIAL.search(label):
+            logger.warning("Mermaid 标签含特殊字符，已加引号修正：%r", label[:60])
+            return f'["{label}"]'
+        return m.group(0)
+
+    return re.sub(r"\[([^\]]*)\]", _fix, text)
